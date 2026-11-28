@@ -1,0 +1,43 @@
+================================================================================
+                    VASTRALOKA - OWNER ADMIN DETAILS
+================================================================================
+
+1. ADMIN ACCESS URLS:
+   - Local PC URL:       http://localhost:8000/admin.html
+   - Public Online URL:  https://plastic-opponents-find-reflect.trycloudflare.com/admin.html
+
+2. OWNER LOGIN CREDENTIALS:
+   - Username:           admin  (or: ningu)
+   - Password:           vasthralok123
+
+3. HOW TO OPEN:
+   - Double-click "ADMIN_PAGE.html" in this folder, or
+   - Run "./open_admin.sh", or
+   - Double-click "VASTRALOKA_ADMIN.desktop"
+
+4. ADMIN DASHBOARD CAPABILITIES:
+   - Orders Management:
+       * View all customer bookings and delivery addresses
+       * Real-time order status tracking: NEW, CONTACTED, CONFIRMED, DELIVERED, CANCELLED
+       * 1-Click WhatsApp reply message directly to customer
+   - Product & Inventory Control:
+       * Add new clothing items with image upload (JPG/PNG/WEBP up to 5MB)
+       * Edit pricing, sizes (S, M, L, XL, XXL) and stock quantities
+       * Real-time stock decrement when orders are placed
+   - Store Configuration:
+       * Store timings, contact email, and delivery areas
+       * PhonePe / Google Pay UPI ID and scanner QR code image
+       * Change admin username and password securely
+   - Customer Review Moderation:
+       * View all submitted reviews
+       * Toggle hide / unhide customer reviews
+       * Delete offensive reviews
+
+5. ADMIN FILES IN THIS FOLDER:
+   - ADMIN_PAGE.html            : 1-Click launcher page for the owner admin dashboard
+   - open_admin.sh              : Bash script to launch admin in default browser
+   - VASTRALOKA_ADMIN.desktop   : Linux desktop launcher shortcut
+   - admin.html                 : Isolated admin portal HTML shell
+   - admin.jsx                  : Standalone React root entry point for admin
+   - AdminDashboard.jsx         : Full owner admin control suite component (2500+ lines)
+================================================================================

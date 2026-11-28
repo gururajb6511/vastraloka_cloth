@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.1
+Type=Application
+Name=VASTRALOKA Store
+Comment=Open VASTRALOKA Men's Fashion Customer Store
+Exec=xdg-open http://localhost:8000/
+Icon=/home/guru/VASTRALOKA/frontend/public/logo.png
+Terminal=false
+Categories=Network;WebBrowser;
+StartupNotify=false

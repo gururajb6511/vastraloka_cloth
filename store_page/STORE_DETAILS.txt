@@ -1,0 +1,41 @@
+================================================================================
+                    VASTRALOKA - CUSTOMER STORE DETAILS
+================================================================================
+
+1. STORE ACCESS URLS:
+   - Local PC URL:       http://localhost:8000/
+   - Public Online URL:  https://plastic-opponents-find-reflect.trycloudflare.com/
+
+2. HOW TO OPEN:
+   - Double-click "STORE_PAGE.html" in this folder, or
+   - Run "./open_store.sh", or
+   - Double-click "VASTRALOKA_STORE.desktop"
+
+3. STORE FEATURES & ORDERING FLOW:
+   - Premium Men's Clothing Collection (T-Shirts, Shirts, Formals, Ethnic)
+   - Dynamic Price Calculation from database
+   - 1-Click WhatsApp Booking Confirmation
+   - Customer OTP Login & Mobile Phone Authentication
+   - Instant Online UPI Payment (Dominos style Pay Amount)
+   - Verified Customer Reviews for Koppal District
+   - Real-time stock status check (In Stock / Out of Stock)
+
+4. STORE FILES IN THIS FOLDER:
+   - STORE_PAGE.html            : 1-Click launcher page for the customer store
+   - open_store.sh              : Bash script to launch store in default browser
+   - VASTRALOKA_STORE.desktop   : Linux desktop launcher shortcut
+   - App.jsx                    : Main customer store React application component
+   - index.html                 : Store HTML shell with SEO meta tags
+   - components/                : All customer UI components
+       ├── Hero.jsx             : Header with brand identity & How It Works button
+       ├── Navbar.jsx           : Brand navigation bar with cart & profile
+       ├── ProductCard.jsx      : Product display cards with sizing and prices
+       ├── ProductModal.jsx     : Detailed product modal with image carousel
+       ├── HowItWorksModal.jsx  : 4 simple ordering steps popup
+       ├── KoppalReviews.jsx    : Compact verified customer reviews bar & form
+       ├── AuthModal.jsx        : Customer OTP verification modal
+       ├── BookingModal.jsx     : Order confirmation and location sharing
+       ├── MyBookingsModal.jsx  : Customer order history view
+       ├── StorePoliciesModal.jsx : Return, refund, and delivery policies
+       └── Footer.jsx           : Unified store contact & location footer
+================================================================================

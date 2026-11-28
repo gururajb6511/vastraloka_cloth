@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VASTRALOKA - Open Owner Admin Page</title>
+  <link rel="icon" type="image/png" href="frontend/public/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: #FAF8F5;
+      color: #18181B;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      position: relative;
+    }
+    .card {
+      background: #FFFFFF;
+      border: 1px solid #E8E2D8;
+      border-radius: 24px;
+      padding: 40px;
+      max-width: 520px;
+      width: 100%;
+      box-shadow: 0 20px 40px -15px rgba(24, 24, 27, 0.08);
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .gold-bar {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, #18181B, #B89058, #18181B);
+    }
+    .logo {
+      height: 52px;
+      margin-bottom: 16px;
+      object-contain: contain;
+    }
+    h1 {
+      font-family: 'Cinzel', serif;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      margin-bottom: 6px;
+      color: #18181B;
+    }
+    .subtitle {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: #936D33;
+      margin-bottom: 24px;
+    }
+    .desc {
+      font-size: 13px;
+      color: #71717A;
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+    .credentials-box {
+      background: #FAF8F5;
+      border: 1px dashed #DFCAA7;
+      border-radius: 14px;
+      padding: 14px 18px;
+      text-align: left;
+      font-size: 12px;
+      margin-bottom: 24px;
+    }
+    .credentials-title {
+      font-weight: 700;
+      color: #18181B;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .cred-row {
+      display: flex;
+      justify-content: space-between;
+      color: #52525B;
+      padding: 2px 0;
+    }
+    .cred-row strong {
+      color: #18181B;
+      font-family: monospace;
+      font-size: 13px;
+    }
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 14px 20px;
+      border-radius: 14px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: all 0.2s ease;
+      cursor: pointer;
+      margin-bottom: 12px;
+    }
+    .btn-primary {
+      background: #18181B;
+      color: #FFFFFF;
+      border: 1px solid #18181B;
+    }
+    .btn-primary:hover {
+      background: #27272A;
+      transform: translateY(-1px);
+    }
+    .btn-secondary {
+      background: #FAF8F5;
+      color: #18181B;
+      border: 1px solid #E8E2D8;
+    }
+    .btn-secondary:hover {
+      background: #F4EFEA;
+    }
+    .footer-note {
+      font-size: 11px;
+      color: #A1A1AA;
+      margin-top: 20px;
+    }
+    .counter {
+      font-weight: 700;
+      color: #B89058;
+    }
+  </style>
+  <script>
+    const TARGET_LOCAL = "http://localhost:8000/admin.html";
+    const TARGET_LIVE = "https://plastic-opponents-find-reflect.trycloudflare.com/admin.html";
+
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const targetUrl = isMobile ? TARGET_LIVE : TARGET_LOCAL;
+
+    // Auto-launch after 2 seconds
+    let secondsLeft = 2;
+    const interval = setInterval(() => {
+      secondsLeft--;
+      const el = document.getElementById("countdown");
+      if (el) el.innerText = secondsLeft;
+      if (secondsLeft <= 0) {
+        clearInterval(interval);
+        window.location.href = targetUrl;
+      }
+    }, 1000);
+  </script>
+</head>
+<body>
+  <div class="card">
+    <div class="gold-bar"></div>
+    <img src="frontend/public/logo.png" alt="VASTRALOKA" class="logo" onerror="this.style.display='none'">
+    <h1>VASTRALOKA</h1>
+    <div class="subtitle">Owner Admin Portal</div>
+    
+    <p class="desc">
+      Opening the isolated owner management suite. Redirecting automatically in <span id="countdown" class="counter">2</span> seconds...
+    </p>
+
+    <div class="credentials-box">
+      <div class="credentials-title">
+        <span>🔐 Admin Credentials Reminder:</span>
+      </div>
+      <div class="cred-row">
+        <span>Username:</span>
+        <strong>admin <span style="font-weight:normal;color:#71717A;">(or ningu)</span></strong>
+      </div>
+      <div class="cred-row">
+        <span>Password:</span>
+        <strong>vasthralok123</strong>
+      </div>
+    </div>
+
+    <a href="http://localhost:8000/admin.html" class="btn btn-primary">
+      <span>🛡️ Open Owner Admin Portal (Local: Port 8000)</span>
+    </a>
+
+    <a href="https://plastic-opponents-find-reflect.trycloudflare.com/admin.html" class="btn btn-secondary">
+      <span>🌐 Open Live Online Admin Portal (Public Link)</span>
+    </a>
+
+    <p class="footer-note">
+      Orders &bull; Clothes Inventory &bull; Customer Reviews &bull; PhonePe UPI QR
+    </p>
+  </div>
+</body>
+</html>

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.1
+Type=Application
+Name=VASTRALOKA Admin
+Comment=Open VASTRALOKA Owner Admin Dashboard
+Exec=xdg-open http://localhost:8000/admin.html
+Icon=/home/guru/VASTRALOKA/frontend/public/logo.png
+Terminal=false
+Categories=Network;WebBrowser;
+StartupNotify=false
