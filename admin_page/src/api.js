@@ -1,4 +1,14 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ? import.meta.env.VITE_API_BASE_URL.replace(/\/+$/, '') : '') + '/api';
+const BACKEND_URL = 'https://plastic-opponents-find-reflect.trycloudflare.com';
+
+const API_BASE = (() => {
+  if (import.meta.env.VITE_API_BASE_URL) {
+    return import.meta.env.VITE_API_BASE_URL.replace(/\/+$/, '') + '/api';
+  }
+  if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+    return BACKEND_URL + '/api';
+  }
+  return '/api';
+})();
 
 // --- Token Management ---
 export function getAdminToken() {
