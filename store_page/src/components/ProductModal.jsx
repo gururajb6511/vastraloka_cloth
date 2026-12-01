@@ -3,6 +3,7 @@ import {
   X, Check, ShoppingBag, PhoneCall, Sparkles, AlertCircle, 
   ChevronLeft, ChevronRight, RotateCcw, CreditCard, Truck, ShieldCheck 
 } from 'lucide-react';
+import { resolveImageUrl } from '../api';
 
 export default function ProductModal({ product, onClose, onAddToBooking, ownerPhone = "919876543210", onOpenPolicies }) {
   if (!product) return null;
@@ -87,7 +88,7 @@ export default function ProductModal({ product, onClose, onAddToBooking, ownerPh
             {/* Main Featured Photo */}
             <div className="relative h-56 sm:h-96 w-full rounded-2xl overflow-hidden bg-white shadow-sm border border-[#E8E2D8]">
               <img
-                src={allImages[activeImageIndex]}
+                src={resolveImageUrl(allImages[activeImageIndex])}
                 alt={product.name}
                 className="w-full h-full object-cover object-top"
               />
@@ -131,7 +132,7 @@ export default function ProductModal({ product, onClose, onAddToBooking, ownerPh
                         : 'border-[#E8E2D8] hover:border-neutral-400 opacity-75 hover:opacity-100'
                     }`}
                   >
-                    <img src={img} alt={`Angle ${idx + 1}`} className="w-full h-full object-cover" />
+                    <img src={resolveImageUrl(img)} alt={`Angle ${idx + 1}`} className="w-full h-full object-cover" />
                   </button>
                 ))}
               </div>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Eye, Plus, AlertCircle } from 'lucide-react';
+import { resolveImageUrl } from '../api';
 
 export default function ProductCard({ product, onSelectProduct, onQuickBook }) {
   const discountPercent = product.original_price && product.original_price > product.price
@@ -21,7 +22,7 @@ export default function ProductCard({ product, onSelectProduct, onQuickBook }) {
         onClick={() => onSelectProduct(product)}
       >
         <img
-          src={product.image_url}
+          src={resolveImageUrl(product.image_url)}
           alt={product.name}
           className={`w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-105 ${
             isOutOfStock ? 'grayscale contrast-75' : ''

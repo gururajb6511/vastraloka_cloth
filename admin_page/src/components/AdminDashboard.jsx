@@ -10,7 +10,7 @@ import {
   adminLogin, fetchAdminBookings, updateBookingStatus, 
   fetchAdminMetrics, fetchProducts, createProduct, updateProduct, deleteProduct,
   adjustProductStock, uploadImage, fetchSettings, updateSettings, changeAdminCredentials,
-  fetchAdminReviews, toggleReviewVisibility, deleteReview
+  fetchAdminReviews, toggleReviewVisibility, deleteReview, resolveImageUrl
 } from '../api';
 
 function formatDateTime(dateStr) {
@@ -1414,7 +1414,7 @@ export default function AdminDashboard({ isOpen = true, onClose, onSettingsUpdat
                         <div className="flex flex-wrap gap-3">
                           {productForm.additional_images.map((imgUrl, idx) => (
                             <div key={idx} className="relative group w-24 h-28 rounded-2xl overflow-hidden border border-[#E8E2D8] bg-[#FAF8F5] shadow-sm">
-                              <img src={imgUrl} alt={`Photo ${idx + 1}`} className="w-full h-full object-cover" />
+                              <img src={resolveImageUrl(imgUrl)} alt={`Photo ${idx + 1}`} className="w-full h-full object-cover" />
                               <button
                                 type="button"
                                 onClick={() => removeUploadedImage(idx)}
@@ -1617,7 +1617,7 @@ export default function AdminDashboard({ isOpen = true, onClose, onSettingsUpdat
                       return (
                         <div key={p.id} className="p-4 rounded-2xl bg-white border border-[#E8E2D8] shadow-sm flex flex-col justify-between space-y-3">
                           <div className="flex items-start gap-3">
-                            <img src={p.image_url} alt={p.name} className="w-16 h-20 object-cover rounded-xl bg-neutral-100 border border-[#E8E2D8] shrink-0" />
+                            <img src={resolveImageUrl(p.image_url)} alt={p.name} className="w-16 h-20 object-cover rounded-xl bg-neutral-100 border border-[#E8E2D8] shrink-0" />
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2">
                                 <h5 className="text-xs font-bold text-[#18181B] truncate">{p.name}</h5>
@@ -1927,14 +1927,14 @@ export default function AdminDashboard({ isOpen = true, onClose, onSettingsUpdat
                             {r.photo_url && (
                               <div className="shrink-0">
                                 <a
-                                  href={r.photo_url}
+                                  href={resolveImageUrl(r.photo_url)}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="block group"
                                   title="Click to view full photo"
                                 >
                                   <img
-                                    src={r.photo_url}
+                                    src={resolveImageUrl(r.photo_url)}
                                     alt="Review attached photo"
                                     className="w-16 h-16 sm:w-20 sm:h-20 object-cover rounded-xl border border-[#E8E2D8] group-hover:scale-105 transition-transform"
                                   />
@@ -2399,7 +2399,7 @@ export default function AdminDashboard({ isOpen = true, onClose, onSettingsUpdat
                           <div className="flex items-center gap-4 p-3 rounded-xl bg-white border border-[#E8E2D8]">
                             <div className="w-24 h-24 rounded-lg border border-[#E8E2D8] overflow-hidden bg-white p-1 shrink-0">
                               <img
-                                src={storeSettings.qr_image_url}
+                                src={resolveImageUrl(storeSettings.qr_image_url)}
                                 alt="Store PhonePe Scanner"
                                 className="w-full h-full object-contain"
                               />
@@ -2491,7 +2491,7 @@ export default function AdminDashboard({ isOpen = true, onClose, onSettingsUpdat
                       <div className="flex items-center gap-3 p-3 rounded-xl bg-neutral-900 border border-neutral-800">
                         <div className="w-20 h-20 rounded-lg bg-white p-1 shrink-0 flex items-center justify-center">
                           {storeSettings.qr_image_url ? (
-                            <img src={storeSettings.qr_image_url} alt="QR Preview" className="w-full h-full object-contain" />
+                            <img src={resolveImageUrl(storeSettings.qr_image_url)} alt="QR Preview" className="w-full h-full object-contain" />
                           ) : (
                             <QrCode className="w-12 h-12 text-[#18181B]" />
                           )}

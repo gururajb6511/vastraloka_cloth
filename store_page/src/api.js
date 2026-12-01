@@ -1,13 +1,30 @@
-const BACKEND_URL = 'https://plastic-opponents-find-reflect.trycloudflare.com';
+const BACKEND_URL = 'https://fitting-chairs-detected-skating.trycloudflare.com';
 
-const API_BASE = (() => {
+export function getBackendOrigin() {
   if (import.meta.env.VITE_API_BASE_URL) {
-    return import.meta.env.VITE_API_BASE_URL.replace(/\/+$/, '') + '/api';
+    return import.meta.env.VITE_API_BASE_URL.replace(/\/+$/, '');
   }
   if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-    return BACKEND_URL + '/api';
+    return BACKEND_URL;
   }
-  return '/api';
+  return '';
+}
+
+export function resolveImageUrl(url) {
+  if (!url || typeof url !== 'string') return url;
+  if (url.startsWith('data:') || url.startsWith('blob:')) return url;
+  const cfMatch = url.match(/^https?:\/\/[^/]+\.trycloudflare\.com(\/uploads\/.*)$/);
+  const normalizedPath = cfMatch ? cfMatch[1] : (url.startsWith('uploads/') ? `/${url}` : url);
+  if (normalizedPath.startsWith('/uploads/')) {
+    const origin = getBackendOrigin();
+    return origin ? `${origin}${normalizedPath}` : normalizedPath;
+  }
+  return url;
+}
+
+const API_BASE = (() => {
+  const origin = getBackendOrigin();
+  return origin ? `${origin}/api` : '/api';
 })();
 
 // --- Token Management ---

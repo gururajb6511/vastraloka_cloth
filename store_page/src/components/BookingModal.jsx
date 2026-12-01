@@ -5,7 +5,7 @@ import {
   Lock, QrCode, Smartphone, ArrowRight, Clock, ExternalLink, Copy, Check,
   ChevronRight, Building2, Wallet
 } from 'lucide-react';
-import { submitBooking, confirmOnlinePayment } from '../api';
+import { submitBooking, confirmOnlinePayment, resolveImageUrl } from '../api';
 
 export default function BookingModal({
   isOpen,
@@ -71,7 +71,7 @@ export default function BookingModal({
   const effectiveUpiId = storeInfo?.upi_id || '9019673990@ybl';
   const effectiveUpiNumber = storeInfo?.upi_number || '9019673990';
   const effectiveUpiName = storeInfo?.upi_name || storeInfo?.business_name || 'VASTRALOKA LUXURY';
-  const customQrImage = storeInfo?.qr_image_url || '';
+  const customQrImage = resolveImageUrl(storeInfo?.qr_image_url || '');
 
   // Geolocation Handler
   const handleRequestLocation = () => {
@@ -712,7 +712,7 @@ export default function BookingModal({
                     >
                       <div className="flex items-center gap-3">
                         <img
-                          src={item.product.image_url}
+                          src={resolveImageUrl(item.product.image_url)}
                           alt={item.product.name}
                           className="w-12 h-14 object-cover rounded-lg bg-neutral-200"
                         />

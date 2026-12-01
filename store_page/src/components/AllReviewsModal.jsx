@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Star, MapPin, ShieldCheck, Image as ImageIcon, Sparkles, Filter } from 'lucide-react';
+import { resolveImageUrl } from '../api';
 
 function timeAgo(dateStr) {
   if (!dateStr) return '';
@@ -177,7 +178,7 @@ export default function AllReviewsModal({ isOpen, onClose, reviews = [], average
                         onClick={() => setActivePhoto(r.photo_url)}
                       >
                         <img
-                          src={r.photo_url}
+                          src={resolveImageUrl(r.photo_url)}
                           alt="Customer review photo"
                           className="w-full h-44 object-cover object-center group-hover:scale-105 transition-transform"
                         />
@@ -237,7 +238,7 @@ export default function AllReviewsModal({ isOpen, onClose, reviews = [], average
           onClick={() => setActivePhoto(null)}
         >
           <div className="relative max-w-3xl max-h-[90vh]">
-            <img src={activePhoto} alt="Customer product photo" className="max-w-full max-h-[85vh] rounded-2xl object-contain shadow-2xl" />
+            <img src={resolveImageUrl(activePhoto)} alt="Customer product photo" className="max-w-full max-h-[85vh] rounded-2xl object-contain shadow-2xl" />
             <button
               onClick={() => setActivePhoto(null)}
               className="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-white text-black font-bold flex items-center justify-center shadow"
