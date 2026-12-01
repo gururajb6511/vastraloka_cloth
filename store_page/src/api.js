@@ -69,6 +69,54 @@ export async function fetchProducts(params = {}) {
 }
 
 // --- Customer Auth APIs ---
+export async function getOTPStatus() {
+  try {
+    const res = await fetch(`${API_BASE}/auth/otp-status`);
+    if (!res.ok) return { sms_otp_enabled: false };
+    return await res.json();
+  } catch (e) {
+    return { sms_otp_enabled: false };
+  }
+}
+
+export async function registerCustomer(mobileNumber, password, name, bookingCode = '') {
+  const res = await fetch(`${API_BASE}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      mobile_number: mobileNumber,
+      password,
+      name,
+      booking_code: bookingCode || undefined
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || 'Could not create account');
+  return data;
+}
+
+export async function loginCustomer(mobileNumber, password) {
+  const res = await fetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mobile_number: mobileNumber, password })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || 'Login failed');
+  return data;
+}
+
+export async function trackBookingByCode(mobileNumber, bookingCode) {
+  const res = await fetch(`${API_BASE}/bookings/track`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mobile_number: mobileNumber, booking_code: bookingCode })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || 'Booking not found');
+  return data;
+}
+
 export async function sendOTP(mobileNumber) {
   const res = await fetch(`${API_BASE}/auth/send-otp`, {
     method: 'POST',

@@ -2201,6 +2201,19 @@ export default function AdminDashboard({ isOpen = true, onClose, onSettingsUpdat
                       />
                     </div>
 
+                    <div>
+                      <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
+                        Fast2SMS API Key (Optional — enables SMS OTP login)
+                      </label>
+                      <input
+                        type="password"
+                        value={storeSettings.fast2sms_api_key || ''}
+                        onChange={(e) => setStoreSettings({ ...storeSettings, fast2sms_api_key: e.target.value })}
+                        className="w-full rounded-xl border border-[#E8E2D8] bg-white px-3.5 py-2 text-xs font-mono text-[#18181B] focus:outline-none focus:border-[#B89058]"
+                        placeholder="Paste Fast2SMS API Key to enable SMS OTP (Password login already works free)"
+                      />
+                    </div>
+
                     <div className="pt-3 border-t border-[#E8E2D8] flex items-center justify-between">
                       <p className="text-[11px] text-neutral-500">
                         Changes immediately update customer storefront.

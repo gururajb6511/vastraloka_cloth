@@ -45,6 +45,16 @@ export default function BookingModal({
   const [paymentPreference, setPaymentPreference] = useState('pay_now'); // 'pay_now' | 'pay_after'
   const [paidNow, setPaidNow] = useState(false);
 
+  const [upiApp, setUpiApp] = useState('gpay'); // 'gpay' | 'phonepe' | 'paytm' | 'upi'
+  const [processingPayment, setProcessingPayment] = useState(false);
+  const [paymentProcessingStage, setPaymentProcessingStage] = useState('');
+  const [copiedUpi, setCopiedUpi] = useState(false);
+  const [copiedPhone, setCopiedPhone] = useState(false);
+  const [paymentSuccessData, setPaymentSuccessData] = useState(null);
+  const [utrNumber, setUtrNumber] = useState('');
+  const [paymentError, setPaymentError] = useState('');
+  const [upiOpenedHint, setUpiOpenedHint] = useState('');
+
   // Reset modal flow cleanly when reopened with new cart items
   useEffect(() => {
     if (isOpen && cartItems.length > 0 && currentStep === 'confirmed') {
@@ -52,23 +62,11 @@ export default function BookingModal({
       setActiveBooking(null);
       setPaymentSuccessData(null);
       setPaidNow(false);
+      setUtrNumber('');
+      setPaymentError('');
+      setUpiOpenedHint('');
     }
   }, [isOpen, cartItems.length]);
-
-  // Online Payment State (Dominos style)
-  const [paymentMethod, setPaymentMethod] = useState('upi'); // 'upi' | 'card' | 'netbanking'
-  const [upiApp, setUpiApp] = useState('gpay'); // 'gpay' | 'phonepe' | 'paytm' | 'qr' | 'manual'
-  const [manualUpiId, setManualUpiId] = useState('');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
-  const [cardName, setCardName] = useState('');
-  const [selectedBank, setSelectedBank] = useState('SBI');
-  const [processingPayment, setProcessingPayment] = useState(false);
-  const [paymentProcessingStage, setPaymentProcessingStage] = useState('');
-  const [copiedUpi, setCopiedUpi] = useState(false);
-  const [copiedPhone, setCopiedPhone] = useState(false);
-  const [paymentSuccessData, setPaymentSuccessData] = useState(null);
 
   useEffect(() => {
     if (currentUser) {
@@ -190,56 +188,73 @@ export default function BookingModal({
     }
   };
 
-  // Step 2: Handle Dominos-Style "Pay Amount" Click
-  const handleExecutePayment = async () => {
+  // Step 2: Submit Real UPI Transaction / UTR Reference (NO fake auto-confirmation)
+  const handleExecutePayment = async (e) => {
+    if (e) e.preventDefault();
     if (!activeBooking) return;
 
-    setProcessingPayment(true);
-    setPaymentProcessingStage('Connecting to Bank & UPI Gateway...');
+    setPaymentError('');
+    const cleanUtr = utrNumber.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+    if (cleanUtr.length < 8) {
+      setPaymentError(
+        'Please pay first using your UPI app (or scan the QR code), enter your UPI PIN there, and paste your 12-digit UPI Ref / UTR ID below.'
+      );
+      return;
+    }
 
-    // Dynamic generated transaction reference
-    const timestamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
-    const randomHex = Math.random().toString(36).substring(2, 7).toUpperCase();
-    const generatedTxnId = `UPI-${timestamp}-${randomHex}`;
+    setProcessingPayment(true);
+    setPaymentProcessingStage('Recording your UPI Reference...');
 
     try {
-      // Stage 1
-      await new Promise(r => setTimeout(r, 600));
-      setPaymentProcessingStage('Authorizing payment with UPI Network...');
-
-      // Stage 2
-      await new Promise(r => setTimeout(r, 700));
-      setPaymentProcessingStage('Verifying transaction & confirming order...');
-
-      // Call Backend API to record online payment & set status to CONFIRMED
       const res = await confirmOnlinePayment(activeBooking.id, {
-        payment_method: paymentMethod.toUpperCase(),
-        transaction_id: generatedTxnId,
-        upi_app: paymentMethod === 'upi' ? upiApp.toUpperCase() : selectedBank,
+        payment_method: 'UPI',
+        transaction_id: cleanUtr,
+        upi_app: upiApp.toUpperCase(),
         amount: activeBooking.total_amount
       });
 
       setPaymentSuccessData({
-        transaction_id: generatedTxnId,
-        payment_method: paymentMethod.toUpperCase(),
+        transaction_id: cleanUtr,
+        payment_method: 'UPI',
         paid_at: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
         booking: res
       });
+      setActiveBooking(res);
       setPaidNow(true);
-
-      // Move to Dominos-Style Live Tracking Screen
       setCurrentStep('confirmed');
     } catch (err) {
-      alert(err.message || 'Payment verification encountered an issue. Order is placed and pending.');
-      setCurrentStep('confirmed');
+      setPaymentError(err.message || 'Could not save payment reference. Please check your UTR ID and try again.');
     } finally {
       setProcessingPayment(false);
     }
   };
 
+  // Launch actual UPI payment app on mobile or guide QR scan on desktop
+  const handleLaunchUpiApp = (appName, customSchemeLink) => {
+    setUpiApp(appName);
+    setPaymentError('');
+    const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+      typeof navigator !== 'undefined' ? navigator.userAgent : ''
+    );
+    if (isMobileDevice) {
+      window.location.href = customSchemeLink || upiDeepLink;
+      setUpiOpenedHint(
+        'UPI app opened! Complete payment with your UPI PIN, then return here and enter the 12-digit UTR / Ref ID below.'
+      );
+    } else {
+      setUpiOpenedHint(
+        'On a computer/laptop, scan the QR Code below using PhonePe, Google Pay, or Paytm on your phone, enter your UPI PIN there, then enter the 12-digit UTR / Ref ID below.'
+      );
+    }
+  };
+
   // Construct Dynamic UPI Deep-link & QR URL
   const bookingCode = activeBooking?.booking_code || 'VAST-ORDER';
-  const upiDeepLink = `upi://pay?pa=${encodeURIComponent(effectiveUpiId)}&pn=${encodeURIComponent(effectiveUpiName)}&am=${orderAmount.toFixed(0)}&cu=INR&tn=${encodeURIComponent(`Order ${bookingCode}`)}`;
+  const upiQuery = `pa=${encodeURIComponent(effectiveUpiId)}&pn=${encodeURIComponent(effectiveUpiName)}&am=${orderAmount.toFixed(0)}&cu=INR&tn=${encodeURIComponent(`Order ${bookingCode}`)}`;
+  const upiDeepLink = `upi://pay?${upiQuery}`;
+  const gpayDeepLink = `tez://upi/pay?${upiQuery}`;
+  const phonepeDeepLink = `phonepe://pay?${upiQuery}`;
+  const paytmDeepLink = `paytmmp://pay?${upiQuery}`;
   const qrCodeUrl = customQrImage || `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiDeepLink)}&color=18-18-27`;
 
   const copyToClipboard = (text) => {
@@ -321,108 +336,76 @@ export default function BookingModal({
               </div>
             </div>
 
-            {/* Payment Method Selector Tabs */}
-            <div className="space-y-3">
-              <span className="text-xs font-bold text-[#18181B] uppercase tracking-wider block">
-                Select Payment Mode
-              </span>
-
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('upi')}
-                  className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${
-                    paymentMethod === 'upi' 
-                      ? 'border-[#B89058] bg-[#FAF8F5] text-[#18181B] ring-2 ring-[#B89058]/30 font-bold shadow-xs' 
-                      : 'border-[#E8E2D8] bg-white text-[#52525B] hover:bg-neutral-50'
-                  }`}
-                >
-                  <Smartphone className="w-4 h-4 text-[#B89058]" />
-                  <span className="text-xs">UPI / QR</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('card')}
-                  className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${
-                    paymentMethod === 'card' 
-                      ? 'border-[#B89058] bg-[#FAF8F5] text-[#18181B] ring-2 ring-[#B89058]/30 font-bold shadow-xs' 
-                      : 'border-[#E8E2D8] bg-white text-[#52525B] hover:bg-neutral-50'
-                  }`}
-                >
-                  <CreditCard className="w-4 h-4 text-[#B89058]" />
-                  <span className="text-xs">Debit / Card</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('netbanking')}
-                  className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${
-                    paymentMethod === 'netbanking' 
-                      ? 'border-[#B89058] bg-[#FAF8F5] text-[#18181B] ring-2 ring-[#B89058]/30 font-bold shadow-xs' 
-                      : 'border-[#E8E2D8] bg-white text-[#52525B] hover:bg-neutral-50'
-                  }`}
-                >
-                  <Building2 className="w-4 h-4 text-[#B89058]" />
-                  <span className="text-xs">NetBanking</span>
-                </button>
-              </div>
-            </div>
-
-            {/* TAB 1: UPI Options (GPay, PhonePe, Paytm, QR) */}
-            {paymentMethod === 'upi' && (
+            {/* Direct Real UPI Payment Section */}
+            <form onSubmit={handleExecutePayment} className="space-y-4">
               <div className="space-y-4 p-4 rounded-2xl bg-[#FAF8F5] border border-[#E8E2D8]">
-                
-                {/* 1-Click UPI Apps (Dominos Style) */}
                 <div>
-                  <span className="text-[11px] font-semibold text-[#71717A] uppercase tracking-wider block mb-2">
-                    Instant 1-Click Pay (Mobile)
+                  <span className="text-[11px] font-bold text-[#18181B] uppercase tracking-wider block mb-1">
+                    Step 1: Open UPI App &amp; Pay ₹{orderAmount.toFixed(0)}
                   </span>
+                  <p className="text-[11px] text-[#71717A] mb-3">
+                    Tap an app below on your phone (or scan the QR code) to pay in your real UPI app using your UPI PIN.
+                  </p>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <a
-                      href={upiDeepLink}
-                      onClick={() => setUpiApp('gpay')}
-                      className="p-2.5 rounded-xl bg-white border border-[#E8E2D8] hover:border-[#4285F4] hover:shadow-sm text-center flex flex-col items-center gap-1 transition-all group"
+                    <button
+                      type="button"
+                      onClick={() => handleLaunchUpiApp('gpay', gpayDeepLink)}
+                      className={`p-2.5 rounded-xl bg-white border hover:border-[#4285F4] hover:shadow-sm text-center flex flex-col items-center gap-1 transition-all group cursor-pointer ${
+                        upiApp === 'gpay' ? 'border-[#4285F4] ring-1 ring-[#4285F4]/30' : 'border-[#E8E2D8]'
+                      }`}
                     >
                       <div className="w-7 h-7 rounded-full bg-blue-50 flex items-center justify-center font-bold text-blue-600 text-xs group-hover:scale-105 transition-transform">
                         G
                       </div>
                       <span className="text-xs font-semibold text-[#18181B]">Google Pay</span>
-                    </a>
+                    </button>
 
-                    <a
-                      href={upiDeepLink}
-                      onClick={() => setUpiApp('phonepe')}
-                      className="p-2.5 rounded-xl bg-white border border-[#E8E2D8] hover:border-[#5f259f] hover:shadow-sm text-center flex flex-col items-center gap-1 transition-all group"
+                    <button
+                      type="button"
+                      onClick={() => handleLaunchUpiApp('phonepe', phonepeDeepLink)}
+                      className={`p-2.5 rounded-xl bg-white border hover:border-[#5f259f] hover:shadow-sm text-center flex flex-col items-center gap-1 transition-all group cursor-pointer ${
+                        upiApp === 'phonepe' ? 'border-[#5f259f] ring-1 ring-[#5f259f]/30' : 'border-[#E8E2D8]'
+                      }`}
                     >
                       <div className="w-7 h-7 rounded-full bg-purple-50 flex items-center justify-center font-bold text-purple-700 text-xs group-hover:scale-105 transition-transform">
                         Pe
                       </div>
                       <span className="text-xs font-semibold text-[#18181B]">PhonePe</span>
-                    </a>
+                    </button>
 
-                    <a
-                      href={upiDeepLink}
-                      onClick={() => setUpiApp('paytm')}
-                      className="p-2.5 rounded-xl bg-white border border-[#E8E2D8] hover:border-[#00baf2] hover:shadow-sm text-center flex flex-col items-center gap-1 transition-all group"
+                    <button
+                      type="button"
+                      onClick={() => handleLaunchUpiApp('paytm', paytmDeepLink)}
+                      className={`p-2.5 rounded-xl bg-white border hover:border-[#00baf2] hover:shadow-sm text-center flex flex-col items-center gap-1 transition-all group cursor-pointer ${
+                        upiApp === 'paytm' ? 'border-[#00baf2] ring-1 ring-[#00baf2]/30' : 'border-[#E8E2D8]'
+                      }`}
                     >
                       <div className="w-7 h-7 rounded-full bg-sky-50 flex items-center justify-center font-bold text-sky-600 text-xs group-hover:scale-105 transition-transform">
                         ₹
                       </div>
                       <span className="text-xs font-semibold text-[#18181B]">Paytm</span>
-                    </a>
+                    </button>
 
-                    <a
-                      href={upiDeepLink}
-                      onClick={() => setUpiApp('bhim')}
-                      className="p-2.5 rounded-xl bg-white border border-[#E8E2D8] hover:border-[#B89058] hover:shadow-sm text-center flex flex-col items-center gap-1 transition-all group"
+                    <button
+                      type="button"
+                      onClick={() => handleLaunchUpiApp('upi', upiDeepLink)}
+                      className={`p-2.5 rounded-xl bg-white border hover:border-[#B89058] hover:shadow-sm text-center flex flex-col items-center gap-1 transition-all group cursor-pointer ${
+                        upiApp === 'upi' ? 'border-[#B89058] ring-1 ring-[#B89058]/30' : 'border-[#E8E2D8]'
+                      }`}
                     >
                       <div className="w-7 h-7 rounded-full bg-amber-50 flex items-center justify-center font-bold text-[#936D33] text-xs group-hover:scale-105 transition-transform">
                         UPI
                       </div>
-                      <span className="text-xs font-semibold text-[#18181B]">Any App</span>
-                    </a>
+                      <span className="text-xs font-semibold text-[#18181B]">Any UPI App</span>
+                    </button>
                   </div>
+
+                  {upiOpenedHint && (
+                    <div className="mt-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 flex items-start gap-2">
+                      <Smartphone className="w-3.5 h-3.5 text-[#936D33] shrink-0 mt-0.5" />
+                      <span>{upiOpenedHint}</span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Dynamic QR Code & Manual Copy */}
@@ -446,7 +429,7 @@ export default function BookingModal({
                       <span>{customQrImage ? 'Store PhonePe Scanner QR' : 'Scan Dynamic QR Code'}</span>
                     </h5>
                     <p className="text-[11px] text-[#71717A] leading-relaxed">
-                      Pay to: <strong className="text-[#18181B]">{effectiveUpiName}</strong> • Scan using Google Pay, PhonePe, Paytm or BHIM on your smartphone.
+                      Pay to: <strong className="text-[#18181B]">{effectiveUpiName}</strong> &bull; Scan with Google Pay, PhonePe, Paytm or BHIM and enter your UPI PIN.
                     </p>
 
                     <div className="pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2">
@@ -473,135 +456,67 @@ export default function BookingModal({
                   </div>
                 </div>
 
-              </div>
-            )}
-
-            {/* TAB 2: Card Payment */}
-            {paymentMethod === 'card' && (
-              <div className="space-y-3 p-4 rounded-2xl bg-[#FAF8F5] border border-[#E8E2D8]">
-                <div>
-                  <label className="block text-[11px] text-[#71717A] mb-1 font-medium">Card Number</label>
+                {/* Step 2: Enter Real UTR / Transaction Reference */}
+                <div className="pt-3 border-t border-[#E8E2D8] space-y-2">
+                  <label className="block text-[11px] font-bold text-[#18181B] uppercase tracking-wider">
+                    Step 2: Enter 12-Digit UPI Reference / UTR ID <span className="text-red-500">*</span>
+                  </label>
+                  <p className="text-[11px] text-[#71717A]">
+                    After completing payment with your UPI PIN in your app, copy the UTR / UPI Ref ID from your receipt and enter it below.
+                  </p>
                   <input
                     type="text"
-                    placeholder="4532 •••• •••• 8892"
-                    maxLength={19}
-                    value={cardNumber}
-                    onChange={(e) => setCardNumber(e.target.value)}
-                    className="w-full rounded-xl border border-[#E8E2D8] bg-white px-3 py-2 text-xs text-[#18181B] font-mono focus:outline-none focus:border-[#B89058]"
+                    placeholder="e.g. 432198765432"
+                    value={utrNumber}
+                    onChange={(e) => {
+                      setUtrNumber(e.target.value);
+                      setPaymentError('');
+                    }}
+                    className="w-full rounded-xl border border-[#E8E2D8] bg-white px-3.5 py-2.5 text-xs font-mono text-[#18181B] focus:outline-none focus:border-[#B89058]"
                   />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] text-[#71717A] mb-1 font-medium">Valid Thru (MM/YY)</label>
-                    <input
-                      type="text"
-                      placeholder="12/28"
-                      maxLength={5}
-                      value={cardExpiry}
-                      onChange={(e) => setCardExpiry(e.target.value)}
-                      className="w-full rounded-xl border border-[#E8E2D8] bg-white px-3 py-2 text-xs text-[#18181B] font-mono focus:outline-none focus:border-[#B89058]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-[#71717A] mb-1 font-medium">CVV</label>
-                    <input
-                      type="password"
-                      placeholder="•••"
-                      maxLength={4}
-                      value={cardCvv}
-                      onChange={(e) => setCardCvv(e.target.value)}
-                      className="w-full rounded-xl border border-[#E8E2D8] bg-white px-3 py-2 text-xs text-[#18181B] font-mono focus:outline-none focus:border-[#B89058]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] text-[#71717A] mb-1 font-medium">Name on Card</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Rahul Sharma"
-                    value={cardName}
-                    onChange={(e) => setCardName(e.target.value)}
-                    className="w-full rounded-xl border border-[#E8E2D8] bg-white px-3 py-2 text-xs text-[#18181B] focus:outline-none focus:border-[#B89058]"
-                  />
-                </div>
-
-                <div className="flex items-center gap-2 pt-1 text-[10px] text-neutral-500">
-                  <Lock className="w-3 h-3 text-emerald-600" />
-                  <span>Secured with RBI compliant 3D Secure Verification</span>
+                  {paymentError && (
+                    <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[11px] flex items-start gap-2">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>{paymentError}</span>
+                    </div>
+                  )}
                 </div>
               </div>
-            )}
 
-            {/* TAB 3: Net Banking */}
-            {paymentMethod === 'netbanking' && (
-              <div className="space-y-3 p-4 rounded-2xl bg-[#FAF8F5] border border-[#E8E2D8]">
-                <span className="text-[11px] font-semibold text-[#71717A] uppercase tracking-wider block">
-                  Select Popular Bank
-                </span>
+              {/* Submit Real Payment Reference Button + Pay After Confirmation */}
+              <div className="pt-1 space-y-2">
+                <button
+                  type="submit"
+                  disabled={processingPayment}
+                  className="w-full py-3.5 px-6 rounded-xl font-bold text-sm bg-[#18181B] hover:bg-[#27272A] text-white shadow-xl transition-all flex items-center justify-center gap-2 active:scale-95 cursor-pointer disabled:bg-neutral-400"
+                >
+                  {processingPayment ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                      <span>{paymentProcessingStage || 'Submitting Reference...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 text-[#DFCAA7]" />
+                      <span>I Have Paid ₹{orderAmount.toFixed(0)} &bull; Submit UTR ID</span>
+                      <ArrowRight className="w-4 h-4 text-[#DFCAA7] ml-1" />
+                    </>
+                  )}
+                </button>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {['State Bank of India', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra', 'Canara Bank'].map((bank) => (
-                    <button
-                      key={bank}
-                      type="button"
-                      onClick={() => setSelectedBank(bank)}
-                      className={`p-2 rounded-xl border text-xs font-medium text-left transition-all cursor-pointer truncate ${
-                        selectedBank === bank 
-                          ? 'border-[#B89058] bg-white text-[#18181B] font-bold ring-1 ring-[#B89058]' 
-                          : 'border-[#E8E2D8] bg-white/70 text-[#52525B] hover:bg-white'
-                      }`}
-                    >
-                      {bank}
-                    </button>
-                  ))}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaidNow(false);
+                    setCurrentStep('confirmed');
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl font-semibold text-xs bg-[#FAF8F5] hover:bg-[#F4EFEA] text-[#18181B] border border-[#E8E2D8] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Clock className="w-3.5 h-3.5 text-[#B89058]" />
+                  <span>Pay After Order Confirmation Instead &rarr;</span>
+                </button>
               </div>
-            )}
-
-            {/* The Dominos-Style Big "PAY AMOUNT" Button */}
-            <div className="pt-2 space-y-2">
-              <button
-                type="button"
-                disabled={processingPayment}
-                onClick={handleExecutePayment}
-                className="w-full py-4 px-6 rounded-xl font-bold text-sm bg-[#18181B] hover:bg-[#27272A] text-white shadow-xl transition-all flex items-center justify-center gap-2 active:scale-95 cursor-pointer disabled:bg-neutral-400"
-              >
-                {processingPayment ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                    <span>{paymentProcessingStage || 'Processing Payment...'}</span>
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-4 h-4 text-[#DFCAA7]" />
-                    <span>Pay Amount ₹{orderAmount.toFixed(0)}</span>
-                    <ArrowRight className="w-4 h-4 text-[#DFCAA7] ml-1" />
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPaidNow(false);
-                  setCurrentStep('confirmed');
-                }}
-                className="w-full py-2.5 px-4 rounded-xl font-semibold text-xs bg-[#FAF8F5] hover:bg-[#F4EFEA] text-[#18181B] border border-[#E8E2D8] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Clock className="w-3.5 h-3.5 text-[#B89058]" />
-                <span>Pay After Order Confirmation Instead &rarr;</span>
-              </button>
-
-              <div className="flex items-center justify-center gap-3 text-[10px] text-neutral-500 text-center">
-                <span className="flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3 text-emerald-600" /> Instant Bank Confirmation
-                </span>
-                <span>&bull;</span>
-                <span>100% Secure &amp; Verified</span>
-              </div>
-            </div>
+            </form>
 
           </div>
         )}
@@ -621,13 +536,13 @@ export default function BookingModal({
               {paidNow ? (
                 <>
                   <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
-                    <Check className="w-3.5 h-3.5 text-emerald-600" /> Payment Received &bull; Order Confirmed
+                    <Check className="w-3.5 h-3.5 text-emerald-600" /> UPI Reference Submitted &bull; Verification Pending
                   </span>
                   <h4 className="text-xl sm:text-2xl font-cinzel font-bold text-[#18181B]">
                     Thank You, {activeBooking?.customer_name || customerName}!
                   </h4>
                   <p className="text-xs text-[#52525B]">
-                    Your payment of <strong className="text-[#18181B]">₹{orderAmount.toFixed(0)}</strong> has been verified.
+                    Your UTR reference for <strong className="text-[#18181B]">₹{orderAmount.toFixed(0)}</strong> has been recorded. The owner will verify it in PhonePe/UPI and confirm your order.
                   </p>
                 </>
               ) : (
@@ -659,11 +574,11 @@ export default function BookingModal({
                   </div>
                   <div>
                     <h5 className="text-xs font-bold text-[#18181B]">
-                      {paidNow ? '1. Order Placed & Payment Verified' : '1. Booking Received (Pay After Confirmation)'}
+                      {paidNow ? '1. Order Placed & UTR Reference Submitted' : '1. Booking Received (Pay After Confirmation)'}
                     </h5>
                     <p className="text-[10px] text-[#71717A]">
                       {paidNow
-                        ? <>Txn Ref: <span className="font-mono text-[#18181B] font-semibold">{paymentSuccessData?.transaction_id || `UPI-${activeBooking?.booking_code}`}</span></>
+                        ? <>UTR Ref: <span className="font-mono text-[#18181B] font-semibold">{paymentSuccessData?.transaction_id}</span> &bull; Pending owner check</>
                         : <>Booking ID: <span className="font-mono text-[#18181B] font-semibold">{activeBooking?.booking_code}</span> &bull; Payment due after owner confirmation</>
                       }
                     </p>
@@ -848,7 +763,7 @@ export default function BookingModal({
                         <span>Payment Mode:</span>
                       </span>
                       <span className="font-bold text-purple-800 text-xs">
-                        Instant Online UPI / Cards / NetBanking
+                        100% UPI (Pay Now or After Confirmation)
                       </span>
                     </div>
                   </div>
@@ -1014,9 +929,9 @@ export default function BookingModal({
                 >
                   <CreditCard className="w-4 h-4 text-[#B89058] shrink-0 mt-0.5" />
                   <div>
-                    <span className="text-xs font-bold text-[#18181B] block">Pay Now Online</span>
+                    <span className="text-xs font-bold text-[#18181B] block">Pay Now via UPI</span>
                     <span className="text-[10px] text-[#71717A] block mt-0.5">
-                      Instant UPI, PhonePe, GPay, Cards or NetBanking
+                      Open PhonePe, GPay, Paytm or scan Store QR
                     </span>
                   </div>
                 </button>
