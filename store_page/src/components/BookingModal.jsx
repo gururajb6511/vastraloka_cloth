@@ -42,6 +42,18 @@ export default function BookingModal({
   // Order Submission State
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [activeBooking, setActiveBooking] = useState(null);
+  const [paymentPreference, setPaymentPreference] = useState('pay_now'); // 'pay_now' | 'pay_after'
+  const [paidNow, setPaidNow] = useState(false);
+
+  // Reset modal flow cleanly when reopened with new cart items
+  useEffect(() => {
+    if (isOpen && cartItems.length > 0 && currentStep === 'confirmed') {
+      setCurrentStep('checkout');
+      setActiveBooking(null);
+      setPaymentSuccessData(null);
+      setPaidNow(false);
+    }
+  }, [isOpen, cartItems.length]);
 
   // Online Payment State (Dominos style)
   const [paymentMethod, setPaymentMethod] = useState('upi'); // 'upi' | 'card' | 'netbanking'
@@ -117,7 +129,7 @@ export default function BookingModal({
     );
   };
 
-  // Step 1: Submit Booking & Open Payment Gateway (Dominos style)
+  // Step 1: Submit Booking & either open Payment Gateway or confirm for Pay After Confirmation
   const handleProceedToPayment = async (e) => {
     e.preventDefault();
     if (cartItems.length === 0) return;
@@ -135,10 +147,18 @@ export default function BookingModal({
 
     setSubmittingOrder(true);
     try {
+      const prefNote =
+        paymentPreference === 'pay_after'
+          ? '[Payment Preference: Pay After Order Confirmation (UPI)]'
+          : '[Payment Preference: Pay Online]';
+      const combinedNotes = deliveryNotes.trim()
+        ? `${deliveryNotes.trim()} | ${prefNote}`
+        : prefNote;
+
       const payload = {
         customer_name: customerName.trim() || `Customer ${cleanPhone.slice(-4)}`,
         customer_phone: cleanPhone,
-        delivery_notes: deliveryNotes,
+        delivery_notes: combinedNotes,
         items: cartItems.map(it => ({
           product_id: it.product.id,
           size: it.size,
@@ -157,8 +177,12 @@ export default function BookingModal({
       const result = await submitBooking(payload);
       setActiveBooking(result);
       onClearCart();
-      // Move to Payment step
-      setCurrentStep('payment');
+      if (paymentPreference === 'pay_after') {
+        setPaidNow(false);
+        setCurrentStep('confirmed');
+      } else {
+        setCurrentStep('payment');
+      }
     } catch (err) {
       alert(err.message || 'Failed to place order. Please try again.');
     } finally {
@@ -201,6 +225,7 @@ export default function BookingModal({
         paid_at: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
         booking: res
       });
+      setPaidNow(true);
 
       // Move to Dominos-Style Live Tracking Screen
       setCurrentStep('confirmed');
@@ -243,17 +268,21 @@ export default function BookingModal({
             </div>
             <div>
               <h3 className="text-sm sm:text-base font-cinzel font-bold text-[#18181B]">
-                {currentStep === 'confirmed' 
-                  ? 'Order Confirmed!' 
-                  : currentStep === 'payment' 
-                  ? 'Complete Online Payment' 
+                {currentStep === 'confirmed'
+                  ? paidNow
+                    ? 'Order Confirmed!'
+                    : 'Booking Placed!'
+                  : currentStep === 'payment'
+                  ? 'Complete Online Payment'
                   : 'Book Your Clothes'}
               </h3>
               <p className="text-[10px] sm:text-[11px] text-[#936D33] font-medium">
-                {currentStep === 'confirmed' 
-                  ? 'Payment Verified • Clothes being packed' 
-                  : currentStep === 'payment' 
-                  ? 'Secure UPI, GPay, PhonePe, Cards & NetBanking' 
+                {currentStep === 'confirmed'
+                  ? paidNow
+                    ? 'Payment Verified • Clothes being packed'
+                    : 'Pay via UPI after owner confirms availability'
+                  : currentStep === 'payment'
+                  ? 'Secure UPI, GPay, PhonePe, Cards & NetBanking'
                   : 'Fast Doorstep Delivery Across Koppal District'}
               </p>
             </div>
@@ -553,6 +582,18 @@ export default function BookingModal({
                 )}
               </button>
 
+              <button
+                type="button"
+                onClick={() => {
+                  setPaidNow(false);
+                  setCurrentStep('confirmed');
+                }}
+                className="w-full py-2.5 px-4 rounded-xl font-semibold text-xs bg-[#FAF8F5] hover:bg-[#F4EFEA] text-[#18181B] border border-[#E8E2D8] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Clock className="w-3.5 h-3.5 text-[#B89058]" />
+                <span>Pay After Order Confirmation Instead &rarr;</span>
+              </button>
+
               <div className="flex items-center justify-center gap-3 text-[10px] text-neutral-500 text-center">
                 <span className="flex items-center gap-1">
                   <ShieldCheck className="w-3 h-3 text-emerald-600" /> Instant Bank Confirmation
@@ -577,15 +618,31 @@ export default function BookingModal({
             </div>
 
             <div className="space-y-1">
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
-                <Check className="w-3.5 h-3.5 text-emerald-600" /> Payment Received &bull; Order Confirmed
-              </span>
-              <h4 className="text-xl sm:text-2xl font-cinzel font-bold text-[#18181B]">
-                Thank You, {activeBooking?.customer_name || customerName}!
-              </h4>
-              <p className="text-xs text-[#52525B]">
-                Your payment of <strong className="text-[#18181B]">₹{orderAmount.toFixed(0)}</strong> has been verified.
-              </p>
+              {paidNow ? (
+                <>
+                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                    <Check className="w-3.5 h-3.5 text-emerald-600" /> Payment Received &bull; Order Confirmed
+                  </span>
+                  <h4 className="text-xl sm:text-2xl font-cinzel font-bold text-[#18181B]">
+                    Thank You, {activeBooking?.customer_name || customerName}!
+                  </h4>
+                  <p className="text-xs text-[#52525B]">
+                    Your payment of <strong className="text-[#18181B]">₹{orderAmount.toFixed(0)}</strong> has been verified.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-bold">
+                    <Clock className="w-3.5 h-3.5 text-amber-700" /> Booking Placed &bull; Pay After Confirmation
+                  </span>
+                  <h4 className="text-xl sm:text-2xl font-cinzel font-bold text-[#18181B]">
+                    Thank You, {activeBooking?.customer_name || customerName}!
+                  </h4>
+                  <p className="text-xs text-[#52525B]">
+                    Order <strong className="text-[#18181B] font-mono">{activeBooking?.booking_code}</strong> is placed for <strong className="text-[#18181B]">₹{orderAmount.toFixed(0)}</strong>. You can pay via UPI after the owner confirms availability.
+                  </p>
+                </>
+              )}
             </div>
 
             {/* Dominos-Style 3-Step Live Order Progress Tracker */}
@@ -595,15 +652,20 @@ export default function BookingModal({
               </span>
 
               <div className="relative pl-6 space-y-4 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-emerald-300">
-                {/* Step 1: Paid */}
+                {/* Step 1: Placed / Paid */}
                 <div className="relative">
                   <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold shadow-xs">
                     ✓
                   </div>
                   <div>
-                    <h5 className="text-xs font-bold text-[#18181B]">1. Order Placed &amp; Payment Verified</h5>
+                    <h5 className="text-xs font-bold text-[#18181B]">
+                      {paidNow ? '1. Order Placed & Payment Verified' : '1. Booking Received (Pay After Confirmation)'}
+                    </h5>
                     <p className="text-[10px] text-[#71717A]">
-                      Txn Ref: <span className="font-mono text-[#18181B] font-semibold">{paymentSuccessData?.transaction_id || `UPI-${activeBooking?.booking_code}`}</span>
+                      {paidNow
+                        ? <>Txn Ref: <span className="font-mono text-[#18181B] font-semibold">{paymentSuccessData?.transaction_id || `UPI-${activeBooking?.booking_code}`}</span></>
+                        : <>Booking ID: <span className="font-mono text-[#18181B] font-semibold">{activeBooking?.booking_code}</span> &bull; Payment due after owner confirmation</>
+                      }
                     </p>
                   </div>
                 </div>
@@ -691,11 +753,15 @@ export default function BookingModal({
             <div>
               <div className="flex items-center justify-between mb-3">
                 <span className="text-xs font-bold text-[#18181B] uppercase tracking-wider">
-                  Selected Clothes ({cartItems.length})
+                  Selected Clothes ({cartItems.reduce((sum, it) => sum + it.quantity, 0)})
                 </span>
-                <span className="text-xs text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200 font-bold">
-                  100% Online UPI Payment
-                </span>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="text-xs text-[#936D33] bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-md border border-[#DFCAA7] font-bold cursor-pointer transition-colors"
+                >
+                  + Add More Items
+                </button>
               </div>
 
               {cartItems.length === 0 ? (
@@ -708,25 +774,46 @@ export default function BookingModal({
                   {cartItems.map((item, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center justify-between p-3 rounded-xl bg-[#FAF8F5] border border-[#E8E2D8]"
+                      className="flex items-center justify-between p-3 rounded-xl bg-[#FAF8F5] border border-[#E8E2D8] gap-2"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
                         <img
                           src={resolveImageUrl(item.product.image_url)}
                           alt={item.product.name}
-                          className="w-12 h-14 object-cover rounded-lg bg-neutral-200"
+                          className="w-12 h-14 object-cover rounded-lg bg-neutral-200 shrink-0"
                         />
-                        <div>
+                        <div className="min-w-0">
                           <h4 className="text-xs font-semibold text-[#18181B] line-clamp-1">
                             {item.product.name}
                           </h4>
                           <p className="text-[11px] text-[#936D33]">
                             Size: <strong className="text-[#18181B]">{item.size}</strong> &bull; ₹{item.product.price}
                           </p>
+                          {onUpdateQuantity && (
+                            <div className="inline-flex items-center rounded-lg border border-[#E8E2D8] bg-white mt-1">
+                              <button
+                                type="button"
+                                onClick={() => onUpdateQuantity(idx, item.quantity - 1)}
+                                className="px-2 py-0.5 text-xs font-bold text-[#27272A] hover:text-black cursor-pointer"
+                              >
+                                -
+                              </button>
+                              <span className="px-2 py-0.5 text-[11px] font-bold text-[#18181B]">
+                                {item.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => onUpdateQuantity(idx, item.quantity + 1)}
+                                className="px-2 py-0.5 text-xs font-bold text-[#27272A] hover:text-black cursor-pointer"
+                              >
+                                +
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                         <span className="text-xs font-bold text-[#18181B]">
                           ₹{(item.product.price * item.quantity).toFixed(0)}
                         </span>
@@ -910,6 +997,50 @@ export default function BookingModal({
               </div>
             </div>
 
+            {/* Payment Preference Selector */}
+            <div className="space-y-2.5 pt-2 border-t border-[#F4EFEA]">
+              <span className="text-xs font-bold text-[#18181B] uppercase tracking-wider block">
+                3. When Would You Like to Pay?
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setPaymentPreference('pay_now')}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                    paymentPreference === 'pay_now'
+                      ? 'border-[#18181B] bg-[#FAF8F5] ring-2 ring-[#B89058]/40'
+                      : 'border-[#E8E2D8] bg-white hover:bg-[#FAF8F5]'
+                  }`}
+                >
+                  <CreditCard className="w-4 h-4 text-[#B89058] shrink-0 mt-0.5" />
+                  <div>
+                    <span className="text-xs font-bold text-[#18181B] block">Pay Now Online</span>
+                    <span className="text-[10px] text-[#71717A] block mt-0.5">
+                      Instant UPI, PhonePe, GPay, Cards or NetBanking
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPaymentPreference('pay_after')}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                    paymentPreference === 'pay_after'
+                      ? 'border-[#18181B] bg-[#FAF8F5] ring-2 ring-[#B89058]/40'
+                      : 'border-[#E8E2D8] bg-white hover:bg-[#FAF8F5]'
+                  }`}
+                >
+                  <Clock className="w-4 h-4 text-[#B89058] shrink-0 mt-0.5" />
+                  <div>
+                    <span className="text-xs font-bold text-[#18181B] block">Pay After Order Confirmation</span>
+                    <span className="text-[10px] text-[#71717A] block mt-0.5">
+                      Place booking now &amp; pay via UPI once owner confirms
+                    </span>
+                  </div>
+                </button>
+              </div>
+            </div>
+
             {/* Return Policy Notice Box */}
             <div className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-[#E8E2D8]">
               <div className="flex items-start gap-2.5">
@@ -921,7 +1052,7 @@ export default function BookingModal({
               </div>
             </div>
 
-            {/* Submit Action: Dominos style "Proceed to Pay Amount" */}
+            {/* Submit Action */}
             <div className="pt-2 border-t border-[#F4EFEA]">
               <button
                 type="submit"
@@ -932,6 +1063,11 @@ export default function BookingModal({
                   <>
                     <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
                     <span>Creating Order...</span>
+                  </>
+                ) : paymentPreference === 'pay_after' ? (
+                  <>
+                    <span>Confirm Booking (Pay After Confirmation) &bull; ₹{totalAmount.toFixed(0)}</span>
+                    <CheckCircle2 className="w-4 h-4 text-[#DFCAA7]" />
                   </>
                 ) : (
                   <>

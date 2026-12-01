@@ -152,20 +152,47 @@ export default function App() {
     loadProducts();
   };
 
+  // Cart Notification Toast
+  const [cartToast, setCartToast] = useState(null);
+
   // Cart operations
-  const handleAddToCart = (item) => {
+  const handleAddToCart = (item, openCheckout = false) => {
     setCart((prev) => {
       const existingIdx = prev.findIndex(
         (p) => p.product.id === item.product.id && p.size === item.size
       );
+      const sizeObj = item.product.sizes?.find((s) => s.size === item.size);
+      const maxStock = sizeObj ? sizeObj.stock_quantity : 99;
       if (existingIdx > -1) {
         const updated = [...prev];
-        updated[existingIdx].quantity += item.quantity;
+        const nextQty = Math.min(maxStock, updated[existingIdx].quantity + item.quantity);
+        updated[existingIdx] = { ...updated[existingIdx], quantity: nextQty };
         return updated;
       }
-      return [...prev, item];
+      return [...prev, { ...item, quantity: Math.min(maxStock, item.quantity) }];
     });
-    setIsBookingOpen(true);
+    if (openCheckout) {
+      setIsBookingOpen(true);
+    } else {
+      setCartToast(`${item.product.name} (${item.size}) added to cart`);
+      setTimeout(() => {
+        setCartToast((curr) => (curr && curr.startsWith(item.product.name) ? null : curr));
+      }, 3500);
+    }
+  };
+
+  const handleUpdateCartQuantity = (index, newQty) => {
+    setCart((prev) => {
+      const item = prev[index];
+      if (!item) return prev;
+      if (newQty <= 0) {
+        return prev.filter((_, idx) => idx !== index);
+      }
+      const sizeObj = item.product.sizes?.find((s) => s.size === item.size);
+      const maxStock = sizeObj ? sizeObj.stock_quantity : 99;
+      const clampedQty = Math.min(maxStock, newQty);
+      return prev.map((it, idx) => (idx === index ? { ...it, quantity: clampedQty } : it));
+    });
   };
 
   const handleRemoveFromCart = (index) => {
@@ -177,6 +204,7 @@ export default function App() {
   };
 
   const totalCartCount = cart.reduce((acc, it) => acc + it.quantity, 0);
+  const totalCartValue = cart.reduce((acc, it) => acc + it.product.price * it.quantity, 0);
 
   const categories = ['All', 'T-shirts', 'Shirts', 'Jeans', 'Cargo & Trousers'];
 
@@ -324,6 +352,35 @@ export default function App() {
       {/* Koppal District Customer Reviews & Trust Showcase */}
       <KoppalReviews currentUser={currentUser} onOpenAuth={() => setIsAuthOpen(true)} />
 
+      {/* Floating Cart Bar when items are in Cart */}
+      {totalCartCount > 0 && !isBookingOpen && (
+        <button
+          type="button"
+          onClick={() => setIsBookingOpen(true)}
+          className="fixed bottom-6 left-4 sm:left-6 z-40 bg-[#18181B] hover:bg-[#27272A] text-white px-4 py-3 rounded-full shadow-xl border border-[#B89058]/50 flex items-center gap-2.5 text-xs font-bold transition-all hover:scale-105 active:scale-95 cursor-pointer"
+          title="Open Cart & Checkout"
+        >
+          <ShoppingBag className="w-4 h-4 text-[#DFCAA7]" />
+          <span>Cart ({totalCartCount}) &bull; ₹{totalCartValue.toFixed(0)}</span>
+          <span className="px-2 py-0.5 rounded-full bg-[#B89058] text-white text-[10px]">Checkout &rarr;</span>
+        </button>
+      )}
+
+      {/* Cart Added Toast */}
+      {cartToast && !isBookingOpen && (
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-[#18181B] text-white px-4 py-2.5 rounded-full shadow-xl border border-[#B89058]/40 flex items-center gap-3 text-xs font-medium animate-in fade-in duration-200">
+          <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span className="truncate max-w-[220px] sm:max-w-xs">{cartToast}</span>
+          <button
+            type="button"
+            onClick={() => { setCartToast(null); setIsBookingOpen(true); }}
+            className="text-[#DFCAA7] font-bold hover:underline shrink-0 cursor-pointer"
+          >
+            View Cart
+          </button>
+        </div>
+      )}
+
       {/* Floating WhatsApp Quick Action Button */}
       <a
         href={floatingWhatsAppUrl}
@@ -341,6 +398,11 @@ export default function App() {
         product={activeProductModal}
         onClose={() => setActiveProductModal(null)}
         onAddToBooking={handleAddToCart}
+        cartCount={totalCartCount}
+        onOpenCart={() => {
+          setActiveProductModal(null);
+          setIsBookingOpen(true);
+        }}
         ownerPhone={ownerPhone}
         onOpenPolicies={handleOpenPolicies}
       />
@@ -357,6 +419,7 @@ export default function App() {
         isOpen={isBookingOpen}
         onClose={() => setIsBookingOpen(false)}
         cartItems={cart}
+        onUpdateQuantity={handleUpdateCartQuantity}
         onRemoveItem={handleRemoveFromCart}
         onClearCart={handleClearCart}
         currentUser={currentUser}

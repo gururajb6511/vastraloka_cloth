@@ -128,7 +128,7 @@ export default function ProductCard({ product, onSelectProduct, onQuickBook }) {
             }`}
           >
             <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#DFCAA7]" />
-            <span>{isOutOfStock ? 'Sold Out' : 'Book'}</span>
+            <span>{isOutOfStock ? 'Sold Out' : 'Add to Cart'}</span>
           </button>
         </div>
 

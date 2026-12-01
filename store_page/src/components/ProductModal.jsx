@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { resolveImageUrl } from '../api';
 
-export default function ProductModal({ product, onClose, onAddToBooking, ownerPhone = "919876543210", onOpenPolicies }) {
+export default function ProductModal({ product, onClose, onAddToBooking, cartCount = 0, onOpenCart, ownerPhone = "919876543210", onOpenPolicies }) {
   if (!product) return null;
 
   // Extract all images (primary image + additional images)
@@ -36,10 +36,19 @@ export default function ProductModal({ product, onClose, onAddToBooking, ownerPh
   const firstInStockSize = sizesList.find(s => s.stock_quantity > 0)?.size || (sizesList[0]?.size || 'M');
   const [selectedSize, setSelectedSize] = useState(firstInStockSize);
   const [quantity, setQuantity] = useState(1);
+  const [addedToCart, setAddedToCart] = useState(false);
 
   const selectedSizeObj = sizesList.find(s => s.size === selectedSize);
   const availableStock = selectedSizeObj ? selectedSizeObj.stock_quantity : 0;
   const isSelectedSizeOutOfStock = availableStock <= 0;
+
+  // Reset size/quantity when product changes
+  useEffect(() => {
+    setSelectedSize(firstInStockSize);
+    setQuantity(1);
+    setAddedToCart(false);
+    setActiveImageIndex(0);
+  }, [product?.id]);
 
   // Reset quantity when size changes
   useEffect(() => {
@@ -50,13 +59,30 @@ export default function ProductModal({ product, onClose, onAddToBooking, ownerPh
     }
   }, [selectedSize, availableStock]);
 
+  const handleAddToCartOnly = () => {
+    if (isSelectedSizeOutOfStock || availableStock <= 0) return;
+    onAddToBooking(
+      {
+        product,
+        size: selectedSize,
+        quantity: Math.min(quantity, availableStock)
+      },
+      false
+    );
+    setAddedToCart(true);
+    setTimeout(() => setAddedToCart(false), 2500);
+  };
+
   const handleBookNow = () => {
     if (isSelectedSizeOutOfStock || availableStock <= 0) return;
-    onAddToBooking({
-      product,
-      size: selectedSize,
-      quantity: Math.min(quantity, availableStock)
-    });
+    onAddToBooking(
+      {
+        product,
+        size: selectedSize,
+        quantity: Math.min(quantity, availableStock)
+      },
+      true
+    );
     onClose();
   };
 
@@ -298,18 +324,56 @@ export default function ProductModal({ product, onClose, onAddToBooking, ownerPh
 
             {/* Actions */}
             <div className="space-y-2 pt-3 sm:pt-4 border-t border-[#F4EFEA]">
-              <button
-                disabled={isSelectedSizeOutOfStock || availableStock <= 0}
-                onClick={handleBookNow}
-                className="w-full py-3 sm:py-3.5 px-4 rounded-xl font-semibold text-xs sm:text-sm bg-[#18181B] hover:bg-[#27272A] text-white shadow-md transition-all flex items-center justify-center gap-2 disabled:bg-neutral-200 disabled:text-neutral-400 disabled:cursor-not-allowed"
-              >
-                <ShoppingBag className="w-4 h-4 text-[#DFCAA7]" />
-                <span>
-                  {isSelectedSizeOutOfStock
-                    ? 'Out of Stock in this Size'
-                    : `Book ${quantity} Item(s) • ₹${(product.price * quantity).toFixed(0)}`}
-                </span>
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={isSelectedSizeOutOfStock || availableStock <= 0}
+                  onClick={handleAddToCartOnly}
+                  className={`w-full py-3 px-4 rounded-xl font-semibold text-xs sm:text-sm border-2 transition-all flex items-center justify-center gap-2 disabled:bg-neutral-100 disabled:text-neutral-400 disabled:border-neutral-200 disabled:cursor-not-allowed cursor-pointer ${
+                    addedToCart
+                      ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
+                      : 'bg-[#FAF8F5] hover:bg-[#F4EFEA] text-[#18181B] border-[#18181B]'
+                  }`}
+                >
+                  {addedToCart ? (
+                    <>
+                      <Check className="w-4 h-4 text-emerald-600" />
+                      <span>Added to Cart!</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShoppingBag className="w-4 h-4 text-[#B89058]" />
+                      <span>
+                        {isSelectedSizeOutOfStock ? 'Out of Stock' : `Add to Cart (${quantity})`}
+                      </span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isSelectedSizeOutOfStock || availableStock <= 0}
+                  onClick={handleBookNow}
+                  className="w-full py-3 px-4 rounded-xl font-semibold text-xs sm:text-sm bg-[#18181B] hover:bg-[#27272A] text-white shadow-md transition-all flex items-center justify-center gap-2 disabled:bg-neutral-200 disabled:text-neutral-400 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <span>
+                    {isSelectedSizeOutOfStock
+                      ? 'Out of Stock'
+                      : `Book Now • ₹${(product.price * quantity).toFixed(0)}`}
+                  </span>
+                </button>
+              </div>
+
+              {cartCount > 0 && onOpenCart && (
+                <button
+                  type="button"
+                  onClick={onOpenCart}
+                  className="w-full py-2.5 px-4 rounded-xl font-semibold text-xs bg-amber-50 hover:bg-amber-100 text-[#936D33] border border-[#DFCAA7] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>View Cart ({cartCount} item{cartCount > 1 ? 's' : ''}) &amp; Checkout &rarr;</span>
+                </button>
+              )}
 
               <a
                 href={whatsappInquiryUrl}
