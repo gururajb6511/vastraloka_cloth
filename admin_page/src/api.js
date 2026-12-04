@@ -1,4 +1,14 @@
-const BACKEND_URL = 'https://fitting-chairs-detected-skating.trycloudflare.com';
+const BACKEND_URL = 'https://how-newfoundland-glory-noticed.trycloudflare.com';
+
+async function parseJsonResponse(res) {
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      `Cannot reach store backend server (HTTP ${res.status}). Make sure the backend server and Cloudflare tunnel are running.`
+    );
+  }
+  return await res.json();
+}
 
 export function getBackendOrigin() {
   if (import.meta.env.VITE_API_BASE_URL) {
@@ -90,7 +100,7 @@ export async function registerCustomer(mobileNumber, password, name, bookingCode
       booking_code: bookingCode || undefined
     })
   });
-  const data = await res.json();
+  const data = await parseJsonResponse(res);
   if (!res.ok) throw new Error(data.detail || 'Could not create account');
   return data;
 }
@@ -101,7 +111,7 @@ export async function loginCustomer(mobileNumber, password) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mobile_number: mobileNumber, password })
   });
-  const data = await res.json();
+  const data = await parseJsonResponse(res);
   if (!res.ok) throw new Error(data.detail || 'Login failed');
   return data;
 }
@@ -112,7 +122,7 @@ export async function trackBookingByCode(mobileNumber, bookingCode) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mobile_number: mobileNumber, booking_code: bookingCode })
   });
-  const data = await res.json();
+  const data = await parseJsonResponse(res);
   if (!res.ok) throw new Error(data.detail || 'Booking not found');
   return data;
 }
@@ -123,7 +133,7 @@ export async function sendOTP(mobileNumber) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mobile_number: mobileNumber })
   });
-  const data = await res.json();
+  const data = await parseJsonResponse(res);
   if (!res.ok) throw new Error(data.detail || 'Failed to send OTP');
   return data;
 }
@@ -134,7 +144,7 @@ export async function verifyOTP(mobileNumber, otp, name = '') {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mobile_number: mobileNumber, otp, name })
   });
-  const data = await res.json();
+  const data = await parseJsonResponse(res);
   if (!res.ok) throw new Error(data.detail || 'Invalid OTP');
   return data;
 }
@@ -146,7 +156,7 @@ export async function adminLogin(username, password) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password })
   });
-  const data = await res.json();
+  const data = await parseJsonResponse(res);
   if (!res.ok) throw new Error(data.detail || 'Invalid admin credentials');
   if (data.token) {
     setAdminToken(data.token);

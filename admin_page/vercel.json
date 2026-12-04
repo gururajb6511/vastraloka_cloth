@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://fitting-chairs-detected-skating.trycloudflare.com/api/:path*"
+      "destination": "https://how-newfoundland-glory-noticed.trycloudflare.com/api/:path*"
     },
     {
       "source": "/uploads/:path*",
-      "destination": "https://fitting-chairs-detected-skating.trycloudflare.com/uploads/:path*"
+      "destination": "https://how-newfoundland-glory-noticed.trycloudflare.com/uploads/:path*"
     },
     {
       "source": "/(.*)",
