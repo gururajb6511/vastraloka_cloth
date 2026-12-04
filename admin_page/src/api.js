@@ -1,4 +1,4 @@
-const BACKEND_URL = 'https://how-newfoundland-glory-noticed.trycloudflare.com';
+const BACKEND_URL = 'https://vastraloka-backend.onrender.com';
 
 async function parseJsonResponse(res) {
   const contentType = res.headers.get('content-type') || '';

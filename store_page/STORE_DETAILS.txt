@@ -4,7 +4,7 @@
 
 1. STORE ACCESS URLS:
    - Local PC URL:       http://localhost:8000/
-   - Public Online URL:  https://plastic-opponents-find-reflect.trycloudflare.com/
+   - Public Online URL:  https://vastraloka-backend.onrender.com/
 
 2. HOW TO OPEN:
    - Double-click "STORE_PAGE.html" in this folder, or

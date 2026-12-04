@@ -4,7 +4,7 @@
 
 1. ADMIN ACCESS URLS:
    - Local PC URL:       http://localhost:8000/admin.html
-   - Public Online URL:  https://plastic-opponents-find-reflect.trycloudflare.com/admin.html
+   - Public Online URL:  https://vastraloka-backend.onrender.com/admin.html
 
 2. OWNER LOGIN CREDENTIALS:
    - Username:           admin  (or: ningu)
