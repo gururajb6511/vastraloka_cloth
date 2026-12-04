@@ -1455,3 +1455,12 @@ async def serve_admin_portal():
 
 if os.path.exists(frontend_dist):
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="static_frontend")
+else:
+    @app.get("/")
+    def root_status():
+        return {
+            "status": "ok",
+            "brand": "VASTRALOKA",
+            "service": "Backend API is Live",
+            "health": "/api/health"
+        }
