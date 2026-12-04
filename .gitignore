@@ -3,3 +3,7 @@ dist
 .DS_Store
 *.log
 .env.local
+venv/
+__pycache__/
+*.pyc
+.secret_key
