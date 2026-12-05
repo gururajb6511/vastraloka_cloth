@@ -7,8 +7,8 @@
    - Public Online URL:  https://vastraloka-backend.onrender.com/admin.html
 
 2. OWNER LOGIN CREDENTIALS:
-   - Username:           admin  (or: ningu)
-   - Password:           vasthralok123
+   - Username:           Ningu
+   - Password:           Configured securely by owner (default credential disabled)
 
 3. HOW TO OPEN:
    - Double-click "ADMIN_PAGE.html" in this folder, or

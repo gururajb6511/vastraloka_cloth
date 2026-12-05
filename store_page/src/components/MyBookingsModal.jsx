@@ -43,7 +43,7 @@ export default function MyBookingsModal({ isOpen, onClose, currentUser, onRequir
     setError('');
     try {
       const data = await trackBookingByCode(clean, bookingCodeInput.trim());
-      setBookings(data);
+      setBookings(Array.isArray(data) ? data : [data]);
     } catch (err) {
       setBookings([]);
       setError(err.message || 'No matching order found.');
@@ -204,7 +204,7 @@ export default function MyBookingsModal({ isOpen, onClose, currentUser, onRequir
           <div className="space-y-4">
             {bookings.map((b) => (
               <div
-                key={b.id}
+                key={b.id || b.booking_code}
                 className="p-4 sm:p-5 rounded-2xl bg-[#FAF8F5] border border-[#E8E2D8] space-y-3"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -238,7 +238,9 @@ export default function MyBookingsModal({ isOpen, onClose, currentUser, onRequir
                 <div className="pt-2 border-t border-[#E8E2D8] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-1.5 text-neutral-600">
                     <MapPin className="w-3.5 h-3.5 text-[#B89058] shrink-0" />
-                    <span className="truncate max-w-xs">{b.location?.address || 'Location provided'}</span>
+                    <span className="truncate max-w-xs">
+                      {b.location?.address || 'Sign in to view full delivery address & WhatsApp receipt'}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between sm:justify-end gap-3">
                     <span className="font-bold text-[#18181B] text-sm">

@@ -77,8 +77,8 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
       setError('Please enter your full name (at least 2 characters)');
       return;
     }
-    if (!password || password.length < 4) {
-      setError('Please choose a PIN or password (at least 4 characters)');
+    if (!password || password.length < 8) {
+      setError('Password must be at least 8 characters and include letters and numbers');
       return;
     }
 
@@ -342,18 +342,18 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
 
             <div>
               <label className="block text-xs font-semibold text-[#27272A] mb-1.5">
-                Create PIN / Password (min 4 characters) <span className="text-red-500">*</span>
+                Create Password (min 8 chars, letters &amp; numbers) <span className="text-red-500">*</span>
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-neutral-400 absolute left-3.5 top-3.5" />
                 <input
                   type="password"
-                  placeholder="Create a 4+ digit PIN or password"
+                  placeholder="Min 8 characters (e.g. Store@2026)"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full rounded-xl border border-[#E8E2D8] bg-[#FAF8F5] pl-10 pr-4 py-3 text-sm text-[#18181B] focus:outline-none focus:border-[#B89058]"
                   required
-                  minLength={4}
+                  minLength={8}
                 />
               </div>
             </div>

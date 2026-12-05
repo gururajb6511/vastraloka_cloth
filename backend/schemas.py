@@ -18,9 +18,27 @@ class VerifyOTPRequest(BaseModel):
 
 class CustomerRegisterRequest(BaseModel):
     mobile_number: str
-    password: str = Field(..., min_length=4, max_length=100)
+    password: str = Field(..., min_length=8, max_length=100)
     name: str = Field(..., min_length=2, max_length=100)
     booking_code: Optional[str] = Field(None, max_length=40)
+
+    @validator('password')
+    def validate_customer_password(cls, v, values):
+        if len(v) < 8:
+            raise ValueError('Password must be at least 8 characters long.')
+        if not any(c.isalpha() for c in v) or not any(c.isdigit() for c in v):
+            raise ValueError('Password must contain both letters and numbers.')
+        common = {
+            'password', 'password1', 'password123', '12345678', '123456789',
+            '1234567890', 'qwerty123', 'abc12345', 'letmein1', 'admin123',
+            'vasthralok123', 'vastraloka123', 'welcome1', 'iloveyou1'
+        }
+        if v.strip().lower() in common:
+            raise ValueError('This password is too common. Please choose a stronger password.')
+        mob = ''.join(filter(str.isdigit, values.get('mobile_number', '')))
+        if mob and len(mob) >= 6 and mob[-10:] in v:
+            raise ValueError('Password must not contain your mobile number.')
+        return v
 
 class CustomerLoginRequest(BaseModel):
     mobile_number: str
@@ -193,8 +211,39 @@ class BookingResponse(BaseModel):
     class Config:
         from_attributes = True
 
+class PublicOrderItemResponse(BaseModel):
+    product_name: str
+    size: str
+    quantity: int
+    unit_price: float
+
+    class Config:
+        from_attributes = True
+
+class PublicOrderTrackResponse(BaseModel):
+    booking_code: str
+    status: str
+    total_amount: float
+    created_at: datetime
+    updated_at: datetime
+    items: List[PublicOrderItemResponse] = []
+
 class StatusUpdateRequest(BaseModel):
     status: str = Field(..., min_length=3, max_length=30)
+
+class PublicStoreInfoSchema(BaseModel):
+    owner_phone: str
+    business_name: str
+    contact_email: str
+    store_address: str
+    store_landmark: str
+    store_timings: str
+    maps_url: str
+    delivery_areas: str
+    upi_id: str
+    upi_number: str
+    upi_name: str
+    qr_image_url: Optional[str] = ""
 
 
 class StoreSettingsSchema(BaseModel):

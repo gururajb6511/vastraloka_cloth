@@ -10,7 +10,7 @@ import {
   adminLogin, fetchAdminBookings, updateBookingStatus, 
   fetchAdminMetrics, fetchProducts, createProduct, updateProduct, deleteProduct,
   adjustProductStock, uploadImage, fetchSettings, updateSettings, changeAdminCredentials,
-  fetchAdminReviews, toggleReviewVisibility, deleteReview, resolveImageUrl
+  fetchAdminReviews, toggleReviewVisibility, deleteReview, resolveImageUrl, setAdminToken
 } from '../api';
 
 function formatDateTime(dateStr) {
@@ -286,20 +286,24 @@ export default function AdminDashboard({ isOpen = true, onClose, onSettingsUpdat
       setCredErrorMsg('New password and confirm password do not match');
       return;
     }
-    if (newPassword.length < 6) {
-      setCredErrorMsg('New password must be at least 6 characters long');
+    if (newPassword.length < 10) {
+      setCredErrorMsg('New password must be at least 10 characters long with uppercase, lowercase, number, and symbol');
       return;
     }
 
     setCredLoading(true);
     try {
       const res = await changeAdminCredentials({
-        current_username: username || 'admin',
+        current_username: username || 'Ningu',
         current_password: currPassword,
-        new_username: newUsername.trim() || username || 'admin',
+        new_username: newUsername.trim() || username || 'Ningu',
         new_password: newPassword
       });
-      setCredSavedMsg(`Success! Admin username is now "${res.username}". Use your new password for all future logins.`);
+      if (res.token) {
+        setAdminToken(res.token);
+        setToken(res.token);
+      }
+      setCredSavedMsg(`Success! Admin username is now "${res.username}". Previous sessions invalidated.`);
       setUsername(res.username);
       setCurrPassword('');
       setNewPassword('');

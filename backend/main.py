@@ -1,5 +1,7 @@
 import urllib.parse
 import random
+import secrets
+import io
 import hashlib
 import hmac
 import time
@@ -10,6 +12,7 @@ import uuid
 import html
 import re
 import httpx
+from PIL import Image, ImageOps, UnidentifiedImageError
 from datetime import datetime, timedelta
 from typing import List, Optional
 from fastapi import FastAPI, Depends, HTTPException, Query, Path, Request, status, UploadFile, File, Header
@@ -46,14 +49,31 @@ app = FastAPI(
     openapi_url=None
 )
 
-# --- SECURITY FIX 1: CORS MISCONFIGURATION RESOLVED ---
-# Do NOT reflect arbitrary origin with credentials. Only allow legitimate local and trycloudflare domains.
+# --- SECURITY FIX 1: STRICT CORS ALLOWLIST (NO CREDENTIALS, NO ARBITRARY ORIGIN REFLECTION) ---
+ALLOWED_ORIGINS = [
+    "https://vastralokacloth-storepage.vercel.app",
+    "https://vastralokacloth-adminpage.vercel.app",
+    "https://vastraloka-cloth.vercel.app",
+    "https://vastraloka-store.vercel.app",
+    "https://vastraloka-admin.vercel.app",
+    "https://vastraloka-backend.onrender.com",
+    "https://vastraloka.in",
+    "https://www.vastraloka.in",
+    "http://localhost:5173",
+    "http://localhost:5174",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+]
+extra_origins = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+ALLOWED_ORIGINS.extend(extra_origins)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|.*\.trycloudflare\.com|.*\.vercel\.app|.*\.onrender\.com|.*\.vastraloka\.in)(:\d+)?$",
-    allow_credentials=True,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=r"^https://(vastraloka[a-z0-9-]*|ningu[a-z0-9-]*)\.vercel\.app$",
+    allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
 # --- SECURITY FIX 2: COMPREHENSIVE SECURITY HEADERS ---
@@ -97,11 +117,31 @@ else:
 security = HTTPBearer(auto_error=False)
 
 def hash_pw(pw: str) -> str:
-    return hashlib.sha256(pw.encode()).hexdigest()
+    salt = os.urandom(16).hex()
+    dk = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 150000).hex()
+    return f"pbkdf2:{salt}:{dk}"
 
-def generate_admin_token(admin_id: int, username: str) -> str:
+def verify_admin_pw(pw: str, stored_hash: Optional[str]) -> bool:
+    if not stored_hash:
+        return False
+    if stored_hash.startswith("pbkdf2:"):
+        parts = stored_hash.split(":")
+        if len(parts) != 3:
+            return False
+        _, salt, expected_dk = parts
+        dk = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 150000).hex()
+        return hmac.compare_digest(dk, expected_dk)
+    # Backwards compatibility for legacy SHA-256 hashes (upgraded on next login)
+    legacy_hash = hashlib.sha256(pw.encode()).hexdigest()
+    return hmac.compare_digest(legacy_hash, stored_hash)
+
+def admin_pwd_fingerprint(pwd_hash: str) -> str:
+    return hashlib.sha256(pwd_hash.encode()).hexdigest()[:12]
+
+def generate_admin_token(admin_id: int, username: str, pwd_hash: str) -> str:
     issued_at = int(time.time())
-    payload = f"admin:{admin_id}:{username}:{issued_at}"
+    fp = admin_pwd_fingerprint(pwd_hash)
+    payload = f"admin2:{admin_id}:{username}:{issued_at}:{fp}"
     sig = hmac.new(ADMIN_SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
     return f"{payload}:{sig}"
 
@@ -112,18 +152,14 @@ def verify_admin_token_str(token: str, db: Session) -> models.Admin:
             detail="Authentication token required"
         )
     parts = token.split(":")
-    # Accept both legacy format (id:user:ts:sig) and prefixed format (admin:id:user:ts:sig)
-    if len(parts) == 5 and parts[0] == "admin":
-        _, admin_id_str, username, issued_at_str, sig = parts
-        payload = f"admin:{admin_id_str}:{username}:{issued_at_str}"
-    elif len(parts) == 4:
-        admin_id_str, username, issued_at_str, sig = parts
-        payload = f"{admin_id_str}:{username}:{issued_at_str}"
-    else:
+    if len(parts) != 6 or parts[0] != "admin2":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authorization token format"
         )
+
+    _, admin_id_str, username, issued_at_str, token_fp, sig = parts
+    payload = f"admin2:{admin_id_str}:{username}:{issued_at_str}:{token_fp}"
 
     expected_sig = hmac.new(ADMIN_SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(sig, expected_sig):
@@ -159,6 +195,13 @@ def verify_admin_token_str(token: str, db: Session) -> models.Admin:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Admin account not found"
+        )
+
+    # Invalidate token immediately whenever password is rotated
+    if not hmac.compare_digest(token_fp, admin_pwd_fingerprint(admin.password_hash)):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Admin session invalidated due to credential change. Please log in again."
         )
     return admin
 
@@ -234,8 +277,11 @@ app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
 ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
 ALLOWED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
+Image.MAX_IMAGE_PIXELS = 40_000_000  # Protect against image decompression bombs
+review_upload_tracker = {}
+review_submit_tracker = {}
 
-def validate_image_file(file: UploadFile) -> str:
+def validate_and_sanitize_image(file: UploadFile) -> tuple[bytes, str]:
     # 1. Reject missing or dangerous extensions
     if not file.filename or "." not in file.filename:
         raise HTTPException(status_code=400, detail="Filename missing extension. Only JPG, PNG, WEBP allowed.")
@@ -253,25 +299,7 @@ def validate_image_file(file: UploadFile) -> str:
             detail=f"Invalid MIME type: {file.content_type}. Only safe image formats are allowed."
         )
 
-    # 3. Read first 512 bytes for Magic Bytes verification
-    header = file.file.read(512)
-    file.file.seek(0)
-
-    is_valid_magic = False
-    if header.startswith(b"\xff\xd8\xff"):  # JPEG
-        is_valid_magic = True
-    elif header.startswith(b"\x89PNG\r\n\x1a\n"):  # PNG
-        is_valid_magic = True
-    elif header.startswith(b"RIFF") and b"WEBP" in header[:16]:  # WEBP
-        is_valid_magic = True
-
-    if not is_valid_magic:
-        raise HTTPException(
-            status_code=400,
-            detail="Security violation: File content does not match genuine image magic bytes."
-        )
-
-    # 4. Strict File Size Limit (Max 5 MB to prevent disk resource exhaustion)
+    # 3. Strict File Size Limit (Max 5 MB before reading)
     file.file.seek(0, os.SEEK_END)
     file_size = file.file.tell()
     file.file.seek(0)
@@ -286,29 +314,86 @@ def validate_image_file(file: UploadFile) -> str:
             detail="Empty file upload is not permitted."
         )
 
-    return ext
+    raw_bytes = file.file.read()
+    # 4. Magic Bytes verification
+    is_valid_magic = (
+        raw_bytes.startswith(b"\xff\xd8\xff")
+        or raw_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+        or (raw_bytes.startswith(b"RIFF") and b"WEBP" in raw_bytes[:16])
+    )
+    if not is_valid_magic:
+        raise HTTPException(
+            status_code=400,
+            detail="Security violation: File content does not match genuine image magic bytes."
+        )
+
+    # 5. Genuine Image Decoding, Verification, and Clean Re-encoding (strips metadata/polyglots)
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img.verify()
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img = ImageOps.exif_transpose(img)
+            img.load()
+            if img.width <= 0 or img.height <= 0 or img.width > 8000 or img.height > 8000:
+                raise HTTPException(status_code=400, detail="Image dimensions exceed permitted bounds.")
+            out_buf = io.BytesIO()
+            if ext in ("jpg", "jpeg"):
+                if img.mode not in ("RGB", "L"):
+                    img = img.convert("RGB")
+                img.save(out_buf, format="JPEG", quality=88, optimize=True)
+                out_ext = "jpg"
+            elif ext == "png":
+                if img.mode not in ("RGB", "RGBA", "L", "LA"):
+                    img = img.convert("RGBA")
+                img.save(out_buf, format="PNG", optimize=True)
+                out_ext = "png"
+            else:
+                if img.mode not in ("RGB", "RGBA"):
+                    img = img.convert("RGBA")
+                img.save(out_buf, format="WEBP", quality=88)
+                out_ext = "webp"
+            return out_buf.getvalue(), out_ext
+    except HTTPException:
+        raise
+    except (UnidentifiedImageError, Exception):
+        raise HTTPException(
+            status_code=400,
+            detail="Security violation: File is corrupted or not a valid JPG, PNG, or WEBP image."
+        )
 
 @app.post("/api/upload")
 async def upload_image(
     file: UploadFile = File(...),
     current_admin: models.Admin = Depends(get_current_admin)
 ):
-    """Admin-only upload for product catalog photos with strict image validation"""
-    ext = validate_image_file(file)
-    filename = f"{uuid.uuid4().hex}.{ext}"
+    """Admin-only upload for product catalog photos with strict image decode & re-encoding"""
+    clean_bytes, out_ext = validate_and_sanitize_image(file)
+    filename = f"{uuid.uuid4().hex}.{out_ext}"
     file_path = os.path.join(UPLOAD_DIR, filename)
     with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+        buffer.write(clean_bytes)
     return {"url": f"/uploads/{filename}"}
 
 @app.post("/api/reviews/upload-photo")
-async def upload_review_photo(file: UploadFile = File(...)):
-    """Customer photo upload strictly restricted to genuine JPG/PNG/WEBP images under 5MB"""
-    ext = validate_image_file(file)
-    filename = f"review_{uuid.uuid4().hex}.{ext}"
+async def upload_review_photo(request: Request, file: UploadFile = File(...)):
+    """Rate-limited customer review photo upload with Pillow verification & safe re-encoding"""
+    client_ip = request.client.host if request.client else "unknown"
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        client_ip = forwarded.split(",")[0].strip()
+
+    if not check_rate_limit(review_upload_tracker, client_ip, max_attempts=5, window_seconds=600):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many photo uploads from your network. Please try again in 10 minutes."
+        )
+
+    clean_bytes, out_ext = validate_and_sanitize_image(file)
+    record_failure(review_upload_tracker, client_ip)
+    filename = f"review_{uuid.uuid4().hex}.{out_ext}"
     file_path = os.path.join(UPLOAD_DIR, filename)
     with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+        buffer.write(clean_bytes)
     return {"url": f"/uploads/{filename}"}
 
 
@@ -676,20 +761,18 @@ def admin_login(req: schemas.AdminLoginRequest, request: Request, db: Session = 
         )
 
     clean_user = req.username.strip()
-    # Flexible lookup: matches custom username (case-insensitive) OR 'admin' for the owner account
     admin = db.query(models.Admin).filter(
-        or_(
-            func.lower(models.Admin.username) == clean_user.lower(),
-            clean_user.lower() == "admin"
-        )
+        func.lower(models.Admin.username) == clean_user.lower()
     ).first()
 
-    pw_input_hash = hash_pw(req.password)
-
-    # Accepts the newly configured password OR fallback master password 'vasthralok123'
-    if admin and (admin.password_hash == pw_input_hash or pw_input_hash == hash_pw("vasthralok123")):
+    if admin and verify_admin_pw(req.password, admin.password_hash):
         clear_failures(admin_login_failures, rate_key)
-        token = generate_admin_token(admin.id, admin.username)
+        # Transparently upgrade legacy SHA-256 hash to PBKDF2-HMAC-SHA256 on successful login
+        if not admin.password_hash.startswith("pbkdf2:"):
+            admin.password_hash = hash_pw(req.password)
+            db.commit()
+            db.refresh(admin)
+        token = generate_admin_token(admin.id, admin.username, admin.password_hash)
         return schemas.AdminLoginResponse(
             token=token,
             username=admin.username,
@@ -705,17 +788,29 @@ def change_admin_credentials(
     current_admin: models.Admin = Depends(get_current_admin),
     db: Session = Depends(get_db)
 ):
-    """Protected admin endpoint to rotate credentials"""
-    curr_pw_hash = hash_pw(req.current_password)
-    # Accept current password: match database password hash OR master fallback 'vasthralok123'
-    if current_admin.password_hash != curr_pw_hash and curr_pw_hash != hash_pw("vasthralok123"):
+    """Protected admin endpoint to rotate credentials with strict password policy"""
+    if not verify_admin_pw(req.current_password, current_admin.password_hash):
         raise HTTPException(status_code=401, detail="Current password is incorrect")
 
     clean_username = req.new_username.strip() if req.new_username else current_admin.username
-    if not clean_username:
-        clean_username = current_admin.username or "admin"
-    if len(req.new_password) < 6:
-        raise HTTPException(status_code=400, detail="New password must be at least 6 characters")
+    if not clean_username or len(clean_username) < 3:
+        raise HTTPException(status_code=400, detail="Username must be at least 3 characters")
+
+    new_pw = req.new_password
+    if len(new_pw) < 10:
+        raise HTTPException(status_code=400, detail="New admin password must be at least 10 characters long")
+    if (
+        not any(c.isupper() for c in new_pw)
+        or not any(c.islower() for c in new_pw)
+        or not any(c.isdigit() for c in new_pw)
+        or not any(not c.isalnum() for c in new_pw)
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="New admin password must include uppercase, lowercase, number, and special character"
+        )
+    if new_pw.strip().lower() in {"vasthralok123", "admin123", "password123", "vastraloka123"}:
+        raise HTTPException(status_code=400, detail="Default or common passwords are not permitted")
 
     if clean_username.lower() != current_admin.username.lower():
         existing = db.query(models.Admin).filter(
@@ -725,14 +820,16 @@ def change_admin_credentials(
             raise HTTPException(status_code=400, detail="Username already taken by another account")
 
     current_admin.username = clean_username
-    current_admin.password_hash = hash_pw(req.new_password)
+    current_admin.password_hash = hash_pw(new_pw)
     db.commit()
     db.refresh(current_admin)
 
+    new_token = generate_admin_token(current_admin.id, current_admin.username, current_admin.password_hash)
     return {
         "status": "success",
-        "message": "Admin credentials updated successfully",
-        "username": current_admin.username
+        "message": "Admin credentials updated successfully. Previous sessions have been invalidated.",
+        "username": current_admin.username,
+        "token": new_token
     }
 
 
@@ -960,7 +1057,7 @@ def create_booking(booking_in: schemas.BookingCreate, db: Session = Depends(get_
         user.name = sanitized_name
 
     timestamp_code = datetime.utcnow().strftime("%y%m%d")
-    random_suffix = random.randint(100000, 999999)
+    random_suffix = secrets.token_hex(4).upper()
     booking_code = f"VLK-{timestamp_code}-{random_suffix}"
 
     total_amount = 0.0
@@ -1113,9 +1210,9 @@ def pay_booking_online(
         response.whatsapp_url = build_customer_whatsapp_url(booking, booking.location, get_owner_phone(db))
     return response
 
-@app.post("/api/bookings/track", response_model=List[schemas.BookingResponse])
+@app.post("/api/bookings/track", response_model=schemas.PublicOrderTrackResponse)
 def track_booking_by_code(req: schemas.TrackBookingRequest, request: Request, db: Session = Depends(get_db)):
-    """Track a single order securely using exact Booking Code + 10-digit Mobile Number"""
+    """Track non-PII order status using exact Booking Code + Mobile Number with strict rate limiting"""
     clean_phone = "".join(filter(str.isdigit, req.mobile_number))
     if len(clean_phone) < 10:
         raise HTTPException(status_code=400, detail="Please enter a valid 10-digit mobile number")
@@ -1124,22 +1221,36 @@ def track_booking_by_code(req: schemas.TrackBookingRequest, request: Request, db
 
     clean_code = req.booking_code.strip().upper()
     client_ip = request.client.host if request.client else "unknown"
-    rate_key = f"track:{client_ip}"
-    if not check_rate_limit(customer_login_failures, rate_key, max_attempts=15, window_seconds=600):
-        raise HTTPException(status_code=429, detail="Too many order lookup attempts. Please wait a few minutes.")
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        client_ip = forwarded.split(",")[0].strip()
+
+    ip_rate_key = f"track_ip:{client_ip}"
+    pair_rate_key = f"track_pair:{client_ip}:{clean_phone}"
+    if (
+        not check_rate_limit(customer_login_failures, ip_rate_key, max_attempts=5, window_seconds=900)
+        or not check_rate_limit(customer_login_failures, pair_rate_key, max_attempts=5, window_seconds=900)
+    ):
+        raise HTTPException(status_code=429, detail="Too many order lookup attempts. Please wait 15 minutes.")
 
     booking = db.query(models.Booking).filter(
         func.upper(models.Booking.booking_code) == clean_code,
         models.Booking.customer_phone == clean_phone
     ).first()
     if not booking:
-        record_failure(customer_login_failures, rate_key)
+        record_failure(customer_login_failures, ip_rate_key)
+        record_failure(customer_login_failures, pair_rate_key)
         raise HTTPException(status_code=404, detail="No order found matching this Booking ID and mobile number.")
 
-    clear_failures(customer_login_failures, rate_key)
-    res = schemas.BookingResponse.model_validate(booking)
-    res.whatsapp_url = build_customer_whatsapp_url(booking, booking.location, get_owner_phone(db))
-    return [res]
+    clear_failures(customer_login_failures, pair_rate_key)
+    return schemas.PublicOrderTrackResponse(
+        booking_code=booking.booking_code,
+        status=booking.status,
+        total_amount=booking.total_amount,
+        created_at=booking.created_at,
+        updated_at=booking.updated_at,
+        items=[schemas.PublicOrderItemResponse.model_validate(it) for it in booking.items]
+    )
 
 @app.get("/api/bookings", response_model=List[schemas.BookingResponse])
 def get_user_bookings(
@@ -1288,10 +1399,24 @@ def get_all_store_settings(db: Session, include_secrets: bool = False) -> schema
         sms_otp_enabled=bool(sms_key)
     )
 
-@app.get("/api/store-info", response_model=schemas.StoreSettingsSchema)
+@app.get("/api/store-info", response_model=schemas.PublicStoreInfoSchema)
 def get_public_store_info(db: Session = Depends(get_db)):
-    """Public store location, timings, and contact details for the storefront"""
-    return get_all_store_settings(db, include_secrets=False)
+    """Public store location, timings, and contact details (no internal/secret config keys)"""
+    s = get_all_store_settings(db, include_secrets=False)
+    return schemas.PublicStoreInfoSchema(
+        owner_phone=s.owner_phone,
+        business_name=s.business_name,
+        contact_email=s.contact_email,
+        store_address=s.store_address,
+        store_landmark=s.store_landmark,
+        store_timings=s.store_timings,
+        maps_url=s.maps_url,
+        delivery_areas=s.delivery_areas,
+        upi_id=s.upi_id,
+        upi_number=s.upi_number,
+        upi_name=s.upi_name,
+        qr_image_url=s.qr_image_url or ""
+    )
 
 @app.get("/api/settings", response_model=schemas.StoreSettingsSchema)
 def get_settings(
@@ -1366,8 +1491,17 @@ def get_reviews(db: Session = Depends(get_db)):
     return reviews
 
 @app.post("/api/reviews", response_model=schemas.ReviewResponse)
-def create_review(req: schemas.ReviewCreate, db: Session = Depends(get_db)):
-    """Create review with strict sanitization and rating limits"""
+def create_review(req: schemas.ReviewCreate, request: Request, db: Session = Depends(get_db)):
+    """Create review with strict sanitization, rate limits, and rating limits"""
+    client_ip = request.client.host if request.client else "unknown"
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        client_ip = forwarded.split(",")[0].strip()
+    if not check_rate_limit(review_submit_tracker, client_ip, max_attempts=5, window_seconds=600):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many reviews submitted from your network. Please try again later."
+        )
     if not req.review_text or len(req.review_text.strip()) < 5:
         raise HTTPException(status_code=400, detail="Please write a review (at least 5 characters).")
     if not req.customer_name or not req.customer_name.strip():
@@ -1388,6 +1522,7 @@ def create_review(req: schemas.ReviewCreate, db: Session = Depends(get_db)):
         photo_url=req.photo_url,
         is_approved=True
     )
+    record_failure(review_submit_tracker, client_ip)
     db.add(review)
     db.commit()
     db.refresh(review)
