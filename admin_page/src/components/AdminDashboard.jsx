@@ -10,7 +10,7 @@ import {
   adminLogin, fetchAdminBookings, updateBookingStatus, 
   fetchAdminMetrics, fetchProducts, createProduct, updateProduct, deleteProduct,
   adjustProductStock, uploadImage, fetchSettings, updateSettings, changeAdminCredentials,
-  fetchAdminReviews, toggleReviewVisibility, deleteReview, resolveImageUrl, setAdminToken
+  fetchAdminReviews, toggleReviewVisibility, deleteReview, resolveImageUrl, setAdminToken, getAdminToken
 } from '../api';
 
 function formatDateTime(dateStr) {
@@ -33,8 +33,8 @@ function formatDateTime(dateStr) {
 export default function AdminDashboard({ isOpen = true, onClose, onSettingsUpdated, isStandalone = false }) {
   if (!isOpen && !isStandalone) return null;
 
-  // Strict Authentication: Never auto-bypass, always require credentials
-  const [token, setToken] = useState('');
+  // Restore valid 24-hour signed session token across refreshes; clear on logout or 401 expiry
+  const [token, setToken] = useState(() => getAdminToken());
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
@@ -131,6 +131,7 @@ export default function AdminDashboard({ isOpen = true, onClose, onSettingsUpdat
   };
 
   const handleLogout = () => {
+    setAdminToken('');
     setToken('');
     setUsername('');
     setPassword('');
@@ -167,6 +168,11 @@ export default function AdminDashboard({ isOpen = true, onClose, onSettingsUpdat
       }
     } catch (err) {
       console.error(err);
+      if (err?.status === 401) {
+        setAdminToken('');
+        setToken('');
+        setAuthError(err.message || 'Session expired. Please sign in again.');
+      }
     } finally {
       setLoading(false);
     }

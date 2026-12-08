@@ -26,7 +26,7 @@ from sqlalchemy import or_, desc, func, text, inspect
 
 import models
 import schemas
-from database import engine, get_db, Base, DATA_DIR
+from database import engine, get_db, Base, DATA_DIR, SessionLocal
 from seed_data import seed_database
 
 # Make sure tables exist & seeded
@@ -38,6 +38,33 @@ if "password_hash" not in user_cols:
         conn.execute(text("ALTER TABLE users ADD COLUMN password_hash VARCHAR(200)"))
         conn.commit()
 seed_database()
+
+def sync_env_admin():
+    """Optional permanent admin sync via Render/server environment variables (ADMIN_USERNAME, ADMIN_PASSWORD)."""
+    env_pw = os.environ.get("ADMIN_PASSWORD", "").strip()
+    if not env_pw:
+        return
+    if len(env_pw) < 10 or env_pw.lower() in {"vasthralok123", "admin123", "password123", "vastraloka123"}:
+        return
+    env_user = (os.environ.get("ADMIN_USERNAME") or "Ningu").strip() or "Ningu"
+    salt = os.urandom(16).hex()
+    dk = hashlib.pbkdf2_hmac("sha256", env_pw.encode(), salt.encode(), 150000).hex()
+    new_hash = f"pbkdf2:{salt}:{dk}"
+    db = SessionLocal()
+    try:
+        admin = db.query(models.Admin).filter(func.lower(models.Admin.username) == env_user.lower()).first()
+        if not admin:
+            admin = db.query(models.Admin).first()
+        if admin:
+            admin.username = env_user
+            admin.password_hash = new_hash
+        else:
+            db.add(models.Admin(username=env_user, password_hash=new_hash, role="owner"))
+        db.commit()
+    finally:
+        db.close()
+
+sync_env_admin()
 
 # Production Hardening: Disable OpenAPI, Swagger docs, and Redoc endpoints publicly (LF-08)
 app = FastAPI(

@@ -214,8 +214,12 @@ export async function fetchAdminBookings(status = 'ALL') {
   const res = await fetch(`${API_BASE}/admin/bookings?status=${encodeURIComponent(status)}`, {
     headers: adminHeaders()
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.detail || 'Failed to load admin bookings');
+  const data = await parseJsonResponse(res);
+  if (!res.ok) {
+    const err = new Error(data.detail || 'Failed to load admin bookings');
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
 
@@ -234,8 +238,12 @@ export async function fetchAdminMetrics() {
   const res = await fetch(`${API_BASE}/admin/metrics`, {
     headers: adminHeaders()
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.detail || 'Failed to load metrics');
+  const data = await parseJsonResponse(res);
+  if (!res.ok) {
+    const err = new Error(data.detail || 'Failed to load metrics');
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
 
