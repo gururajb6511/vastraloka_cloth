@@ -40,18 +40,23 @@ if "password_hash" not in user_cols:
 seed_database()
 
 def sync_env_admin():
-    """Optional permanent admin sync via Render/server environment variables (ADMIN_USERNAME, ADMIN_PASSWORD)."""
+    """Initialize admin from environment variables unless already updated via Admin UI."""
     env_pw = os.environ.get("ADMIN_PASSWORD", "").strip()
     if not env_pw:
         return
     if len(env_pw) < 10 or env_pw.lower() in {"vasthralok123", "admin123", "password123", "vastraloka123"}:
         return
     env_user = (os.environ.get("ADMIN_USERNAME") or "Ningu").strip() or "Ningu"
+    force_reset = os.environ.get("ADMIN_FORCE_RESET", "").lower() == "true"
     salt = os.urandom(16).hex()
     dk = hashlib.pbkdf2_hmac("sha256", env_pw.encode(), salt.encode(), 150000).hex()
     new_hash = f"pbkdf2:{salt}:{dk}"
     db = SessionLocal()
     try:
+        ui_updated = db.query(models.StoreSetting).filter_by(key="admin_ui_password_updated").first()
+        admin_count = db.query(models.Admin).count()
+        if admin_count > 0 and ui_updated and ui_updated.value == "true" and not force_reset:
+            return
         admin = db.query(models.Admin).filter(func.lower(models.Admin.username) == env_user.lower()).first()
         if not admin:
             admin = db.query(models.Admin).first()
@@ -848,6 +853,11 @@ def change_admin_credentials(
 
     current_admin.username = clean_username
     current_admin.password_hash = hash_pw(new_pw)
+    flag = db.query(models.StoreSetting).filter_by(key="admin_ui_password_updated").first()
+    if not flag:
+        db.add(models.StoreSetting(key="admin_ui_password_updated", value="true"))
+    else:
+        flag.value = "true"
     db.commit()
     db.refresh(current_admin)
 

@@ -35,7 +35,11 @@ export default function AdminDashboard({ isOpen = true, onClose, onSettingsUpdat
 
   // Restore valid 24-hour signed session token across refreshes; clear on logout or 401 expiry
   const [token, setToken] = useState(() => getAdminToken());
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState(() => {
+    const savedTok = getAdminToken();
+    const parts = savedTok ? savedTok.split(':') : [];
+    return parts.length === 6 ? parts[2] : '';
+  });
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -802,7 +806,7 @@ export default function AdminDashboard({ isOpen = true, onClose, onSettingsUpdat
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-medium text-[#71717A] mb-1">New Password * (min 6 chars)</label>
+                      <label className="block text-[11px] font-medium text-[#71717A] mb-1">New Password * (min 10 chars, A-z, 0-9, !@#)</label>
                       <input
                         type="password"
                         required
