@@ -11,6 +11,8 @@ os.makedirs(DATA_DIR, exist_ok=True)
 
 def normalize_database_url(raw_url: str) -> str:
     url = raw_url.strip()
+    if url.lower().startswith("export "):
+        url = url[7:].strip()
     if url.upper().startswith("DATABASE_URL="):
         url = url.split("=", 1)[1].strip()
     if url.lower().startswith("psql "):
@@ -20,7 +22,7 @@ def normalize_database_url(raw_url: str) -> str:
         url = url.replace("postgres://", "postgresql://", 1)
 
     # Remove channel_binding param which can fail on some libpq/SSL runtimes
-    if url.startswith("postgresql://"):
+    if url.startswith("postgresql"):
         parsed = urlparse(url)
         if parsed.query:
             qs = parse_qs(parsed.query, keep_blank_values=True)
